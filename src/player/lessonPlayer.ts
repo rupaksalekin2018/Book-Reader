@@ -2,6 +2,7 @@ import type { FlatBlock } from '../model/book';
 import type { Annotator } from '../teacher/annotate';
 import { EMPTY_NOTES, type TeacherNotes } from '../teacher/notes';
 import type { SpeechEngine } from '../tts/engine';
+import { segmentSentences } from '../text/segment';
 import { buildScript, type NoteRef, type Step } from './script';
 
 export type Phase = 'idle' | 'preparing' | 'reading' | 'explaining' | 'paused-for-recap' | 'finished';
@@ -147,6 +148,28 @@ export class LessonPlayer {
     if (wasPlaying) this.play();
   }
 
+  private explainRate(s: PlayerSettings) {
+    return Math.min(s.rate, 1.1) * 0.95;
+  }
+
+  /** Let neural voices synthesise the next utterance while the current one plays. */
+  private prepareNext() {
+    const prep = this.d.engine.prepare?.bind(this.d.engine);
+    if (!prep) return;
+    const s = this.d.settings();
+    const block = this.state.block;
+    const next = this.steps[this.stepIdx + 1];
+    if (next?.kind === 'read') prep({ text: this.d.blocks[block].text.slice(next.start, next.end), rate: s.rate, voiceURI: s.voiceURI, lang: s.lang });
+    else if (next?.kind === 'explain') prep({ text: next.say, rate: this.explainRate(s), voiceURI: s.teacherVoiceURI || s.voiceURI, lang: s.lang });
+    else {
+      const nb = this.d.blocks[block + 1];
+      if (nb) {
+        const first = segmentSentences(nb.text, s.lang)[0];
+        prep({ text: nb.text.slice(first.start, first.end), rate: s.rate, voiceURI: s.voiceURI, lang: s.lang });
+      }
+    }
+  }
+
   private async run(t: number) {
     const { engine, blocks } = this.d;
     while (this.state.block < blocks.length) {
@@ -161,7 +184,7 @@ export class LessonPlayer {
           const from = this.resumeChar != null && this.resumeChar >= st.start && this.resumeChar < st.end ? this.resumeChar : st.start;
           this.resumeChar = null;
           this.set({ phase: 'reading', explaining: null, charIndex: from });
-          const r = await engine.speak({
+          const speaking = engine.speak({
             text: text.slice(from, st.end),
             rate: s.rate,
             voiceURI: s.voiceURI,
@@ -170,11 +193,15 @@ export class LessonPlayer {
               if (!this.stale(t)) this.set({ charIndex: from + ci });
             },
           });
+          this.prepareNext(); // after the current request, so it doesn't jump the queue
+          const r = await speaking;
           if (r === 'cancelled' || this.stale(t)) return;
         } else {
           if (!(await this.sleep(s.pauseMs, t))) return;
           this.set({ phase: 'explaining', explaining: st.ref });
-          const r = await engine.speak({ text: st.say, rate: Math.min(s.rate, 1.1) * 0.95, voiceURI: s.teacherVoiceURI || s.voiceURI, pitch: 1.05 });
+          const speaking = engine.speak({ text: st.say, rate: this.explainRate(s), voiceURI: s.teacherVoiceURI || s.voiceURI, lang: s.lang, pitch: 1.05 });
+          this.prepareNext();
+          const r = await speaking;
           if (r === 'cancelled' || this.stale(t)) return;
           if (!(await this.sleep(Math.round(s.pauseMs * 0.6), t))) return;
           this.set({ explaining: null });

@@ -12,6 +12,7 @@ The idea comes from the "read a book with a teacher" style of video, where someo
 
 | | |
 |---|---|
+| 🎙️ **Natural human-like voice** | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open-source neural voice, runs **inside your browser** (free, private, works offline after a one-time download). Or use your device's voices, or a speech server (Kokoro-FastAPI, OpenAI TTS…). |
 | 🖍️ **Word-by-word highlighting** | Big, calm text (24–72 px). A marker follows the voice, and an animated pen points under the current word. Click any word to start reading from there. |
 | ✍️ **Teacher in the margin** | Hard words get a hand-drawn underline, circle or box, plus a handwritten note with meaning, pronunciation ("KUH-berd") and a tiny picture (emoji). |
 | 🗣️ **Explains out loud** | After a sentence, the teacher pauses, says the explanation (optionally in a second voice), then keeps reading. |
@@ -69,6 +70,31 @@ API keys are stored only in your browser and are sent only to the provider you p
 
 Notes are cached per paragraph, model and settings, and the next paragraphs are prepared ahead, so the teacher rarely makes you wait. If a model fails or returns broken JSON, the app repairs or retries once, then simply keeps reading without notes.
 
+## Choosing the voice
+
+Open **⚙️ Settings → Voice**, or tap **🎙️** in the control bar to switch between the natural voice and your device voice.
+
+- **🎙️ Natural voice (Kokoro):** the Kokoro-82M model (Apache-2.0) runs in a background Web Worker through [kokoro-js](https://www.npmjs.com/package/kokoro-js).
+  - First use downloads about 90 MB, or about 300 MB on a GPU. The browser caches it.
+  - Uses WebGPU when available (Chrome or Edge); otherwise all CPU cores via WASM.
+  - 13 hand-picked US and UK voices. Pick a different teacher voice for explanations (default: *Heart* reads, *Michael* explains).
+  - Speech is generated phrase by phrase, and the next phrase and sentence are prepared while the current one plays.
+  - English only. Books in other languages automatically use the device voice.
+- **🔈 Device voice:** instant, offline, any language. Edge's "Natural" voices are very good.
+- **🖥️ Speech server:** anything that speaks OpenAI's `POST /v1/audio/speech`.
+  - **Kokoro-FastAPI** on your own computer. Fast native speed, GPU optional, more languages:
+
+    ```bash
+    docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu
+    ```
+
+    Use the URL `http://localhost:8880/v1`, model `kokoro`, and a voice like `af_heart` (voices can be mixed: `af_heart+af_bella`).
+  - **OpenAI TTS** (`gpt-4o-mini-tts`), or Orpheus, Chatterbox, openedai-speech/Piper and LocalAI servers.
+
+Neural voices don't report word timings, so the highlight is timed from the generated audio: silence is trimmed, then each phrase is spread over its words by syllables and punctuation. If a natural voice fails, reading continues with the device voice.
+
+**Speed tip:** the in-browser voice needs the page to be *cross-origin isolated* to use several CPU threads. The dev server, `vite preview`, `netlify.toml` and `vercel.json` already send the needed headers (`COOP: same-origin`, `COEP: credentialless`). GitHub Pages can't send custom headers, so on Pages the CPU voice runs on one thread. On slower computers without a GPU there can be short pauses between phrases; a local Kokoro-FastAPI server avoids them.
+
 ## Put it online
 
 `npm run build` creates a fully static site in `dist/` (relative paths and hash routing), so it can be hosted anywhere:
@@ -108,13 +134,19 @@ Runs the unit tests: parsers for every format, segmentation, JSON repair, script
 npm run build && npm run e2e
 ```
 
-Runs the browser end-to-end checks with Playwright: real PDF, DOCX and EPUB uploads, highlighting, notes, a mocked Ollama endpoint, and the phone layout. Screenshots go to `e2e/out/`.
+Runs the browser end-to-end checks with Playwright: real PDF, DOCX and EPUB uploads, highlighting, notes, a mocked Ollama endpoint, a mocked speech server, and the phone layout. Screenshots go to `e2e/out/`.
+
+```bash
+E2E_KOKORO=1 npm run e2e
+```
+
+Also downloads the real Kokoro model and checks that its audio drives the highlight.
 
 <p align="center"><img src="docs/ai-teacher.png" width="66%" alt="AI teacher with a local model"> <img src="docs/phone.png" width="24%" alt="Phone layout"></p>
 
 ## Roadmap
 
-- Premium natural voices (cloud text-to-speech with word timings)
+- Exact word timings from Kokoro-FastAPI's captioned speech endpoint
 - Optional accounts to sync your library, progress and notes across devices
 - "Ask the teacher" chat about the current paragraph
 - Spaced-repetition review of saved words

@@ -6,6 +6,16 @@ import type { ProviderConfig } from './teacher/providers/types';
 export type FontChoice = 'lexend' | 'atkinson' | 'literata' | 'system';
 export type Theme = 'paper' | 'night' | 'contrast';
 export type FocusMode = 'off' | 'paragraph' | 'sentence';
+export type VoiceEngineKind = 'browser' | 'kokoro' | 'server';
+
+export interface SpeechServerConfig {
+  preset: string;
+  baseUrl: string;
+  model: string;
+  voice: string;
+  teacherVoice: string;
+  apiKey: string;
+}
 
 export interface Settings {
   fontSize: number;
@@ -15,6 +25,10 @@ export interface Settings {
   focus: FocusMode;
   showPen: boolean;
   rate: number;
+  voiceEngine: VoiceEngineKind;
+  kokoroVoice: string;
+  kokoroTeacherVoice: string;
+  speechServer: SpeechServerConfig;
   voiceURI: string;
   teacherVoiceURI: string;
   mode: TeachMode;
@@ -39,6 +53,10 @@ export const DEFAULT_SETTINGS: Settings = {
   focus: 'paragraph',
   showPen: true,
   rate: 0.95,
+  voiceEngine: 'browser',
+  kokoroVoice: 'af_heart',
+  kokoroTeacherVoice: 'am_michael',
+  speechServer: { preset: 'kokoro-fastapi', baseUrl: 'http://localhost:8880/v1', model: 'kokoro', voice: 'af_heart', teacherVoice: 'am_michael', apiKey: '' },
   voiceURI: '',
   teacherVoiceURI: '',
   mode: 'study',

@@ -15,6 +15,15 @@ export interface SpeechEngine {
   readonly name: string;
   speak(req: SpeakRequest): Promise<SpeakResult>;
   cancel(): void;
+  /** Optional: start synthesising audio for an upcoming request so it plays without a gap. */
+  prepare?(req: SpeakRequest): void;
+}
+
+/** Status of a voice that needs loading (e.g. a neural model). */
+export interface VoiceStatus {
+  state: 'loading' | 'ready' | 'error';
+  text: string;
+  progress?: number;
 }
 
 /** Rough milliseconds needed to say a word at rate 1 (≈160 words per minute for average words). */

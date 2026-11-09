@@ -64,6 +64,26 @@ async function makeFixtures(browser) {
   writeFileSync(path.join(out, 'fixture.epub'), await ep.generateAsync({ type: 'nodebuffer' }));
 }
 
+/** A short sine-tone WAV standing in for a speech server's reply. */
+function toneWav(seconds, rate = 24000) {
+  const n = Math.round(seconds * rate);
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + n * 2, 4);
+  buf.write('WAVEfmt ', 8);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24);
+  buf.writeUInt32LE(rate * 2, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin((i / rate) * 2 * Math.PI * 220) * 8000), 44 + i * 2);
+  return buf;
+}
+
 async function activeWords(page, ms) {
   const seen = new Set();
   const end = Date.now() + ms;
@@ -200,6 +220,59 @@ try {
     await p.screenshot({ path: path.join(out, '6-phone.png') });
     await m.close();
   });
+
+  await check('speech server voice (e.g. Kokoro-FastAPI, mocked) is used for reading', async () => {
+    const v = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+    await v.addInitScript(() =>
+      localStorage.setItem(
+        'read-with-me-settings',
+        JSON.stringify({ state: { voiceEngine: 'server', pauseMs: 100, speechServer: { preset: 'kokoro-fastapi', baseUrl: 'http://localhost:8880/v1', model: 'kokoro', voice: 'af_heart', teacherVoice: 'am_michael', apiKey: '' } }, version: 1 }),
+      ),
+    );
+    const p = await v.newPage();
+    const requests = [];
+    await p.route('**/v1/audio/speech', async (route) => {
+      const body = route.request().postDataJSON();
+      requests.push(body);
+      await route.fulfill({ contentType: 'audio/wav', body: toneWav(0.25 + body.input.length * 0.012) });
+    });
+    await p.goto(BASE);
+    await p.getByText('Start the lesson').click();
+    await p.getByTestId('play').click();
+    const seen = await activeWords(p, 5000);
+    assert(requests.length >= 2, `only ${requests.length} speech requests`);
+    assert(requests[0].model === 'kokoro' && requests[0].voice === 'af_heart', `unexpected request ${JSON.stringify(requests[0])}`);
+    assert(seen.size >= 3, 'highlight did not move with server audio');
+    await v.close();
+  });
+
+  if (process.env.E2E_KOKORO) {
+    // Downloads the ~90 MB Kokoro model from huggingface.co, so it's opt-in: E2E_KOKORO=1 npm run e2e
+    await check('natural Kokoro voice plays real audio and drives the highlight', async () => {
+      const k = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+      await k.addInitScript(() => {
+        localStorage.setItem('read-with-me-settings', JSON.stringify({ state: { voiceEngine: 'kokoro', pauseMs: 100 }, version: 1 }));
+        window.__clips = [];
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function (...a) {
+          window.__clips.push(this.buffer?.duration ?? 0);
+          return start.apply(this, a);
+        };
+      });
+      const p = await k.newPage();
+      await p.goto(BASE);
+      assert(await p.evaluate(() => crossOriginIsolated), 'page is not cross-origin isolated');
+      await p.getByText('Start the lesson').click();
+      await p.getByTestId('play').click();
+      await p.waitForFunction(() => window.__clips.length >= 3, null, { timeout: 120000 });
+      const clips = await p.evaluate(() => window.__clips);
+      assert(clips.every((d) => d > 0.5), `suspicious clip lengths ${clips}`);
+      const seen = await activeWords(p, 4000);
+      assert(seen.size >= 3, 'highlight did not follow the Kokoro audio');
+      await p.screenshot({ path: path.join(out, '7-kokoro.png') });
+      await k.close();
+    });
+  }
 
   await check('no uncaught page errors', async () => assert(errors.length === 0, errors.join('\n')));
 } finally {

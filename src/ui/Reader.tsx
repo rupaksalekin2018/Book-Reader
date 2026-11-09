@@ -8,7 +8,9 @@ import { Annotator } from '../teacher/annotate';
 import type { TeacherNotes } from '../teacher/notes';
 import { onWebLLMProgress } from '../teacher/providers/webllm';
 import { findPhrase, segmentSentences, segmentWords } from '../text/segment';
-import { WebSpeechEngine } from '../tts/webSpeech';
+import { createEngine, engineKey, voiceIds } from '../tts/createEngine';
+import type { VoiceStatus } from '../tts/engine';
+import { onKokoroStatus, preloadKokoro } from '../tts/kokoro';
 import { goLibrary } from './App';
 import { BlockView } from './BlockView';
 import { ConceptBoard } from './ConceptBoard';
@@ -70,7 +72,12 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
   const starts = useMemo(() => chapterStarts(rec.doc), [rec]);
   const chapterTitles = useMemo(() => rec.doc.chapters.map((c) => c.title), [rec]);
   const lang = rec.doc.lang || 'en';
-  const engine = useMemo(() => new WebSpeechEngine(), []);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
+  const engKey = engineKey(s);
+  const engine = useMemo(() => createEngine(getSettings(), (e) => setVoiceError(e.message)), [engKey]);
+  useEffect(() => () => engine.cancel(), [engine]);
+  useEffect(() => onKokoroStatus(setVoiceStatus), []);
 
   const [notes, setNotes] = useState<Record<number, TeacherNotes>>({});
   const [ps, setPs] = useState<PlayerState>({ block: Math.min(rec.block, blocks.length - 1), charIndex: -1, playing: false, phase: 'idle', explaining: null });
@@ -143,7 +150,7 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
         annotator,
         settings: () => {
           const g = getSettings();
-          return { rate: g.rate, voiceURI: g.voiceURI || undefined, teacherVoiceURI: g.teacherVoiceURI || undefined, lang, explainAloud: g.explainAloud && g.mode !== 'read', pauseMs: g.pauseMs };
+          return { rate: g.rate, ...voiceIds(g), lang, explainAloud: g.explainAloud && g.mode !== 'read', pauseMs: g.pauseMs };
         },
         onState: setPs,
         onNotes: (b, n) => setNotes((prev) => (prev[b] === n ? prev : { ...prev, [b]: n })),
@@ -366,6 +373,10 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
               {explainingText}
             </span>
           </div>
+        ) : voiceStatus?.state === 'loading' && s.voiceEngine === 'kokoro' ? (
+          <div className="chrome rounded-xl px-4 py-2 text-sm shadow" role="status">
+            🎙️ {voiceStatus.text}: {Math.round((voiceStatus.progress ?? 0) * 100)}%
+          </div>
         ) : modelLoad ? (
           <div className="chrome rounded-xl px-4 py-2 text-sm shadow">🧠 Loading the in-browser model (first time only): {Math.round(modelLoad.progress * 100)}%</div>
         ) : ps.phase === 'preparing' ? (
@@ -388,6 +399,24 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
               Open settings
             </button>
             <button className="btn btn-ghost py-1.5 text-sm" onClick={() => setError(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {voiceError && (
+        <div className="chrome fixed left-1/2 top-16 z-40 w-[min(92vw,560px)] -translate-x-1/2 rounded-xl p-4 shadow-xl" role="alert">
+          <div className="font-semibold">🎙️ The natural voice could not play</div>
+          <div className="mt-1 text-sm">{voiceError}</div>
+          <div className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>
+            Reading continues with your device's voice.
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button className="btn btn-primary py-1.5 text-sm" onClick={() => (setSettingsOpen(true), setVoiceError(null))}>
+              Voice settings
+            </button>
+            <button className="btn btn-ghost py-1.5 text-sm" onClick={() => setVoiceError(null)}>
               Dismiss
             </button>
           </div>
@@ -421,6 +450,19 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
               🐇
             </button>
           </div>
+          <button
+            className="btn btn-ghost hidden px-2 text-sm sm:inline-flex"
+            onClick={() => {
+              const next = s.voiceEngine === 'kokoro' ? 'browser' : 'kokoro';
+              if (next === 'kokoro') preloadKokoro();
+              s.update({ voiceEngine: next });
+            }}
+            title="Switch between the natural Kokoro voice and your device voice"
+            aria-pressed={s.voiceEngine === 'kokoro'}
+            style={s.voiceEngine === 'kokoro' ? { background: 'var(--accent-soft)', color: 'var(--accent)' } : undefined}
+          >
+            🎙️ {s.voiceEngine === 'kokoro' ? 'Natural' : s.voiceEngine === 'server' ? 'Server' : 'Device'}
+          </button>
           <div className="flex min-w-0 flex-1 flex-col">
             <input type="range" min={0} max={Math.max(0, blocks.length - 1)} value={cur} onChange={(e) => player?.seek(Number(e.target.value), 0, false)} aria-label="Position in book" />
             <div className="flex justify-between text-xs" style={{ color: 'var(--muted)' }}>
@@ -452,7 +494,7 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
       {recap && (
         <RecapQuiz
           items={recap}
-          onSpeak={(t) => engine.speak({ text: t, rate: getSettings().rate, voiceURI: getSettings().teacherVoiceURI || getSettings().voiceURI || undefined })}
+          onSpeak={(t) => engine.speak({ text: t, rate: getSettings().rate, lang, voiceURI: voiceIds(getSettings()).teacherVoiceURI })}
           onDone={() => {
             engine.cancel();
             setRecap(null);

@@ -3,7 +3,11 @@ import { useSettings, type Settings } from '../store';
 import { testProvider } from '../teacher/annotate';
 import { DEFAULT_MODELS, OPENAI_COMPAT_PRESETS, type ProviderConfig, type ProviderKind } from '../teacher/providers/types';
 import { WebLLMProvider, WEBLLM_MODELS } from '../teacher/providers/webllm';
-import { loadVoices, WebSpeechEngine } from '../tts/webSpeech';
+import { createEngine, voiceIds } from '../tts/createEngine';
+import { KOKORO_VOICES, onKokoroStatus, preloadKokoro } from '../tts/kokoro';
+import { SPEECH_PRESETS } from '../tts/openaiSpeech';
+import type { VoiceStatus } from '../tts/engine';
+import { loadVoices } from '../tts/webSpeech';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -88,20 +92,7 @@ export function SettingsPanel() {
         </label>
       </Section>
 
-      <Section title="🔊 Voice">
-        <Row label={`Speed: ${s.rate.toFixed(2)}×`} htmlFor="rate">
-          <input id="rate" type="range" min={0.5} max={2} step={0.05} value={s.rate} onChange={(e) => set({ rate: Number(e.target.value) })} className="w-full" />
-        </Row>
-        <Row label="Reading voice" htmlFor="voice" hint={voices.length ? 'Voices come from your device. "Natural" or "Online" voices sound best (Edge and Chrome have many).' : 'No voices found in this browser. Words will still be highlighted at reading pace.'}>
-          <VoiceSelect id="voice" voices={voices} value={s.voiceURI} onChange={(voiceURI) => set({ voiceURI })} />
-        </Row>
-        <Row label="Teacher voice (for explanations)" htmlFor="tvoice">
-          <VoiceSelect id="tvoice" voices={voices} value={s.teacherVoiceURI} onChange={(teacherVoiceURI) => set({ teacherVoiceURI })} sameLabel="Same as reading voice" />
-        </Row>
-        <button className="btn btn-ghost border" style={{ borderColor: 'var(--line)' }} onClick={() => new WebSpeechEngine().speak({ text: 'Hello! Let us read together. Cyclone means a tornado.', rate: s.rate, voiceURI: s.voiceURI })}>
-          ▶ Test voice
-        </button>
-      </Section>
+      <VoiceSection voices={voices} />
 
       <Section title="🧑‍🏫 Teacher">
         <Row label="What are you doing?">
@@ -289,6 +280,142 @@ function ProviderSection() {
           </span>
         )}
       </div>
+    </Section>
+  );
+}
+
+const VOICE_ENGINES: { kind: Settings['voiceEngine']; title: string; text: string }[] = [
+  { kind: 'kokoro', title: '🎙️ Natural voice (Kokoro)', text: 'Human-like open-source voice that runs in your browser. Free and private. One-time download (~90 MB, ~300 MB with a GPU). English.' },
+  { kind: 'browser', title: '🔈 Device voice', text: 'Instant, works offline and in every language. Quality depends on your device (Edge "Natural" voices are great).' },
+  { kind: 'server', title: '🖥️ Speech server', text: 'Kokoro-FastAPI on your computer (fast, more languages), OpenAI TTS or any OpenAI-compatible speech server.' },
+];
+
+function VoiceSection({ voices }: { voices: SpeechSynthesisVoice[] }) {
+  const s = useSettings();
+  const set = (p: Partial<Settings>) => s.update(p);
+  const [status, setStatus] = useState<VoiceStatus | null>(null);
+  const [testing, setTesting] = useState(false);
+  useEffect(() => onKokoroStatus(setStatus), []);
+  const srv = s.speechServer;
+  const setSrv = (p: Partial<typeof srv>) => set({ speechServer: { ...srv, ...p } });
+  const preset = SPEECH_PRESETS.find((x) => x.id === srv.preset);
+
+  const test = async () => {
+    setTesting(true);
+    const g = useSettings.getState();
+    const engine = createEngine(g, (e) => setStatus({ state: 'error', text: e.message }));
+    await engine.speak({ text: 'Hello! Let us read together. A cyclone is a tornado: a big, spinning storm.', rate: g.rate, voiceURI: voiceIds(g).voiceURI, lang: 'en' });
+    setTesting(false);
+  };
+
+  return (
+    <Section title="🔊 Voice">
+      <div className="grid gap-2 sm:grid-cols-3">
+        {VOICE_ENGINES.map((x) => (
+          <button
+            key={x.kind}
+            onClick={() => {
+              set({ voiceEngine: x.kind });
+              if (x.kind === 'kokoro') preloadKokoro();
+            }}
+            aria-pressed={s.voiceEngine === x.kind}
+            className="rounded-xl border-2 p-3 text-left transition"
+            style={{ borderColor: s.voiceEngine === x.kind ? 'var(--accent)' : 'var(--line)', background: s.voiceEngine === x.kind ? 'var(--accent-soft)' : 'transparent' }}
+          >
+            <div className="font-semibold">{x.title}</div>
+            <div className="text-xs" style={{ color: 'var(--ink-soft)' }}>
+              {x.text}
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {s.voiceEngine === 'kokoro' && (
+        <>
+          {status && (
+            <p className="text-sm" role="status" style={{ color: status.state === 'error' ? 'var(--accent)' : 'var(--ink-soft)' }}>
+              {status.state === 'loading' ? `⏳ ${status.text}: ${Math.round((status.progress ?? 0) * 100)}%` : status.state === 'ready' ? `✅ ${status.text}` : `⚠️ ${status.text}`}
+            </p>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Row label="Reading voice" htmlFor="kv">
+              <select id="kv" className="field" value={s.kokoroVoice} onChange={(e) => set({ kokoroVoice: e.target.value })}>
+                {KOKORO_VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <Row label="Teacher voice (explanations)" htmlFor="ktv">
+              <select id="ktv" className="field" value={s.kokoroTeacherVoice} onChange={(e) => set({ kokoroTeacherVoice: e.target.value })}>
+                {KOKORO_VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </Row>
+          </div>
+        </>
+      )}
+
+      {s.voiceEngine === 'server' && (
+        <>
+          <Row label="Server" htmlFor="sp" hint={preset?.help}>
+            <select
+              id="sp"
+              className="field"
+              value={srv.preset}
+              onChange={(e) => {
+                const pr = SPEECH_PRESETS.find((x) => x.id === e.target.value)!;
+                setSrv({ preset: pr.id, baseUrl: pr.baseUrl || srv.baseUrl, model: pr.model, voice: pr.voice, teacherVoice: pr.voice });
+              }}
+            >
+              {SPEECH_PRESETS.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Row label="Server URL" htmlFor="surl">
+              <input id="surl" className="field" value={srv.baseUrl} onChange={(e) => setSrv({ baseUrl: e.target.value })} placeholder="http://localhost:8880/v1" />
+            </Row>
+            <Row label="Model" htmlFor="smodel">
+              <input id="smodel" className="field" value={srv.model} onChange={(e) => setSrv({ model: e.target.value })} />
+            </Row>
+            <Row label="Reading voice" htmlFor="svoice">
+              <input id="svoice" className="field" value={srv.voice} onChange={(e) => setSrv({ voice: e.target.value })} />
+            </Row>
+            <Row label="Teacher voice" htmlFor="stv">
+              <input id="stv" className="field" value={srv.teacherVoice} onChange={(e) => setSrv({ teacherVoice: e.target.value })} />
+            </Row>
+          </div>
+          <Row label={`API key${preset?.needsKey ? '' : ' (optional)'}`} htmlFor="skey" hint="🔒 Stored only in this browser.">
+            <input id="skey" type="password" autoComplete="off" className="field" value={srv.apiKey} onChange={(e) => setSrv({ apiKey: e.target.value })} />
+          </Row>
+        </>
+      )}
+
+      {s.voiceEngine === 'browser' && (
+        <>
+          <Row label="Reading voice" htmlFor="voice" hint={voices.length ? 'Voices come from your device. "Natural" or "Online" voices sound best (Edge and Chrome have many).' : 'No voices found in this browser. Words will still be highlighted at reading pace.'}>
+            <VoiceSelect id="voice" voices={voices} value={s.voiceURI} onChange={(voiceURI) => set({ voiceURI })} />
+          </Row>
+          <Row label="Teacher voice (for explanations)" htmlFor="tvoice">
+            <VoiceSelect id="tvoice" voices={voices} value={s.teacherVoiceURI} onChange={(teacherVoiceURI) => set({ teacherVoiceURI })} sameLabel="Same as reading voice" />
+          </Row>
+        </>
+      )}
+
+      <Row label={`Speed: ${s.rate.toFixed(2)}×`} htmlFor="rate">
+        <input id="rate" type="range" min={0.5} max={2} step={0.05} value={s.rate} onChange={(e) => set({ rate: Number(e.target.value) })} className="w-full" />
+      </Row>
+      <button className="btn btn-ghost border" style={{ borderColor: 'var(--line)' }} onClick={test} disabled={testing}>
+        {testing ? '🔊 Speaking…' : '▶ Test voice'}
+      </button>
     </Section>
   );
 }

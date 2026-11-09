@@ -24,7 +24,21 @@ The idea comes from the "read a book with a teacher" style of video, where someo
 
 Explanations can be in **any language** ("Explain in: Bangla"). That's great for learning English from English books.
 
-## Try it
+## Run it on your own computer
+
+You need **Node.js 20+** and **Git**. Chrome or Edge is recommended.
+
+```bash
+git clone https://github.com/rupaksalekin2018/Book-Reader.git
+```
+
+```bash
+cd Book-Reader
+```
+
+```bash
+git checkout claude/keen-brahmagupta-1zm667
+```
 
 ```bash
 npm install
@@ -34,7 +48,41 @@ npm install
 npm run dev
 ```
 
-Open the printed URL and click **"Start the lesson"** on *The Wonderful Wizard of Oz* (public domain). It comes with hand-written teacher notes, so the full experience works with no AI set up.
+Open the address it prints (usually http://localhost:5173) and click **"Start the lesson"** on *The Wonderful Wizard of Oz* (public domain). It comes with hand-written teacher notes, so the full experience works with no AI set up.
+
+For a production build:
+
+```bash
+npm run build
+```
+
+```bash
+npm run preview
+```
+
+### Natural voice (Kokoro) locally
+
+Tap **🎙️** in the reader, or go to Settings → Voice → Natural voice. The first time, it downloads the model (about 90–300 MB) from Hugging Face; after that it's cached. The dev server and preview server already send the headers that let it use all CPU cores. With a GPU in Chrome or Edge it's much faster.
+
+### Optional: faster local voice server (Kokoro-FastAPI, needs Docker)
+
+```bash
+docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu
+```
+
+Settings → Voice → Speech server → URL `http://localhost:8880/v1`, model `kokoro`, voice `af_heart`.
+
+### Optional: local AI teacher (Ollama)
+
+```bash
+ollama pull llama3.2
+```
+
+```bash
+OLLAMA_ORIGINS="*" ollama serve
+```
+
+Settings → AI teacher → Local or OpenAI-compatible → Ollama.
 
 ### Keyboard
 
@@ -94,6 +142,86 @@ Open **⚙️ Settings → Voice**, or tap **🎙️** in the control bar to swi
 Neural voices don't report word timings, so the highlight is timed from the generated audio: silence is trimmed, then each phrase is spread over its words by syllables and punctuation. If a natural voice fails, reading continues with the device voice.
 
 **Speed tip:** the in-browser voice needs the page to be *cross-origin isolated* to use several CPU threads. The dev server, `vite preview`, `netlify.toml` and `vercel.json` already send the needed headers (`COOP: same-origin`, `COEP: credentialless`). GitHub Pages can't send custom headers, so on Pages the CPU voice runs on one thread. On slower computers without a GPU there can be short pauses between phrases; a local Kokoro-FastAPI server avoids them.
+
+## Connect Kokoro locally with Hugging Face
+
+Kokoro-82M is an open-source (Apache-2.0) voice model hosted on Hugging Face:
+- Original model: https://huggingface.co/hexgrad/Kokoro-82M
+- Browser (ONNX) version used by this app: https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX
+
+There are three ways to use it.
+
+### Option A: In the browser (easiest, nothing to install)
+
+1. Start the app locally with `npm run dev`, or open the hosted site.
+2. In the reader, tap **🎙️**, or go to **Settings → Voice → Natural voice (Kokoro)**.
+3. The first time, the app downloads the model from Hugging Face:
+   - about 90 MB on CPU
+   - about 300 MB with a GPU (WebGPU in Chrome or Edge)
+4. The browser caches it, so later sessions start quickly and work offline.
+
+If the download fails, check that your network allows `huggingface.co` and its CDN (`*.hf.co`), plus `cdn.jsdelivr.net` (speech runtime files).
+
+### Option B: Kokoro-FastAPI on your computer (fastest, more languages)
+
+Kokoro-FastAPI downloads Kokoro from Hugging Face and serves it with an OpenAI-compatible API.
+
+**With Docker:**
+
+```bash
+docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu
+```
+
+With an NVIDIA GPU:
+
+```bash
+docker run --gpus all -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-gpu
+```
+
+**Connect it in the app:** Settings → Voice → **Speech server** →
+- Server: *Kokoro-FastAPI*
+- URL: `http://localhost:8880/v1`
+- Model: `kokoro`
+- Voice: `af_heart`. The teacher voice can be e.g. `am_michael`. Voices can be mixed: `af_heart+af_bella`.
+
+Press **▶ Test voice**.
+
+### Option C: Download the model files yourself (offline copy)
+
+Use the Hugging Face CLI:
+
+```bash
+pip install -U huggingface_hub
+```
+
+```bash
+huggingface-cli download onnx-community/Kokoro-82M-v1.0-ONNX --local-dir ./models/Kokoro-82M-v1.0-ONNX
+```
+
+Or for the original PyTorch model (used by Python tools and Kokoro-FastAPI):
+
+```bash
+huggingface-cli download hexgrad/Kokoro-82M --local-dir ./models/Kokoro-82M
+```
+
+> The app does not read local model files yet; it always downloads from Hugging Face. Serving the model from your own folder requires the app's model location to be made configurable.
+
+### Voices
+
+| Voice | Style |
+|---|---|
+| `af_heart` | US female, warmest (default reader) |
+| `af_bella`, `af_nicole`, `af_sarah` | US female |
+| `am_michael` | US male, calm (default teacher) |
+| `am_fenrir`, `am_puck` | US male |
+| `bf_emma`, `bf_isabella` | UK female |
+| `bm_george`, `bm_fable` | UK male |
+
+### Troubleshooting
+
+- **Pauses between phrases:** your CPU is slow. Use Chrome or Edge with a GPU, or Option B.
+- **"Could not reach the speech server":** make sure the Docker container is running on port 8880 and the URL ends with `/v1`.
+- **Non-English books:** the in-browser Kokoro speaks English only, so the app switches to your device voice. Kokoro-FastAPI supports more languages.
 
 ## Put it online
 

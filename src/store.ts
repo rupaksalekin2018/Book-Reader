@@ -1,0 +1,87 @@
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import type { Density, TeachMode } from './teacher/prompts';
+import type { ProviderConfig } from './teacher/providers/types';
+
+export type FontChoice = 'lexend' | 'atkinson' | 'literata' | 'system';
+export type Theme = 'paper' | 'night' | 'contrast';
+export type FocusMode = 'off' | 'paragraph' | 'sentence';
+
+export interface Settings {
+  fontSize: number;
+  font: FontChoice;
+  lineHeight: number;
+  theme: Theme;
+  focus: FocusMode;
+  showPen: boolean;
+  rate: number;
+  voiceURI: string;
+  teacherVoiceURI: string;
+  mode: TeachMode;
+  density: Density;
+  explainLang: string;
+  explainAloud: boolean;
+  pauseMs: number;
+  recap: boolean;
+  ocrLang: string;
+  provider: ProviderConfig;
+  /** Remembered per-provider configs so switching back keeps keys/models. */
+  providerConfigs: Record<string, ProviderConfig>;
+  timerWork: number;
+  timerBreak: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  fontSize: 34,
+  font: 'lexend',
+  lineHeight: 1.7,
+  theme: 'paper',
+  focus: 'paragraph',
+  showPen: true,
+  rate: 0.95,
+  voiceURI: '',
+  teacherVoiceURI: '',
+  mode: 'study',
+  density: 'normal',
+  explainLang: 'English',
+  explainAloud: true,
+  pauseMs: 500,
+  recap: true,
+  ocrLang: 'eng',
+  provider: { kind: 'dictionary' },
+  providerConfigs: {},
+  timerWork: 25,
+  timerBreak: 5,
+};
+
+interface SettingsStore extends Settings {
+  update: (p: Partial<Settings>) => void;
+  reset: () => void;
+}
+
+const safeStorage = createJSONStorage(() => {
+  try {
+    const k = '__rwm_test__';
+    localStorage.setItem(k, '1');
+    localStorage.removeItem(k);
+    return localStorage;
+  } catch {
+    const mem = new Map<string, string>();
+    return { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+  }
+});
+
+export const useSettings = create<SettingsStore>()(
+  persist(
+    (set) => ({
+      ...DEFAULT_SETTINGS,
+      update: (p) => set(p),
+      reset: () => set({ ...DEFAULT_SETTINGS }),
+    }),
+    { name: 'read-with-me-settings', storage: safeStorage, version: 1, merge: (persisted, current) => ({ ...current, ...(persisted as Partial<Settings>) }) },
+  ),
+);
+
+export function getSettings(): Settings {
+  return useSettings.getState();
+}

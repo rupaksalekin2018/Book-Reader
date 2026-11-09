@@ -272,6 +272,10 @@ Also downloads the real Kokoro model and checks that its audio drives the highli
 
 <p align="center"><img src="docs/ai-teacher.png" width="66%" alt="AI teacher with a local model"> <img src="docs/phone.png" width="24%" alt="Phone layout"></p>
 
+## Session log
+
+What was built, decided and tested in each work session: [docs/SESSION_LOG.md](docs/SESSION_LOG.md).
+
 ## Roadmap
 
 - Exact word timings from Kokoro-FastAPI's captioned speech endpoint

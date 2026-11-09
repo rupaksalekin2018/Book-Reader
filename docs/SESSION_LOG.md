@@ -1,0 +1,121 @@
+# Session log
+
+A running record of work sessions on Read With Me: what was asked, what was built and decided, how it was tested, and what is still open. Add new entries at the top.
+
+---
+
+## 2026-11-09
+
+**Branch:** `claude/keen-brahmagupta-1zm667`. This is the only branch and the GitHub default.
+**Commits today:** `4a8f245`, `8ab018f`, `627fb9c`
+
+### 1. Idea and plan (approved)
+
+**Request:** software that reads any book aloud the way the teacher in the reference video does ("Learn English with a Book: The Wizard of Oz, Deep Work Session"). For an ADHD learner. Big text, each word highlighted, hard words explained, sentences and ideas connected. A web app that accepts every common file format and runs as an online platform. Plan first, build only after approval.
+
+**What the video shows:** the teacher reads aloud and points a pen under each word. They underline hard words and write short margin notes ("cyclone = tornado" with a little drawing, "lumber: wood", "for: because", "cupboard → kuh-berd", "garret: attic"). They pause to explain, then keep reading.
+
+**Decisions made with the user:**
+- AI teacher: "universal". Any provider, including open-source local models.
+- Voice: the browser's built-in voice first.
+- Accounts: none for now. Everything is stored locally in the browser.
+
+The plan was approved, then built.
+
+### 2. First build: commit `4a8f245`
+
+**Stack:** Vite + React + TypeScript (static site), Tailwind, Zustand, Dexie (IndexedDB), zod, Vitest, Playwright.
+
+- **File import (`src/ingest/`):**
+  - Formats: PDF (pdf.js, with OCR for scanned pages via tesseract.js), EPUB, DOCX (mammoth), PPTX (with speaker notes), ODT/ODP, RTF, HTML, Markdown, TXT, pasted text, and images (OCR).
+  - Everything becomes one `BookDoc` model. Long paragraphs are split at sentence ends.
+- **Lesson player (`src/player/`):** reads a sentence, explains the words in it, sums up the paragraph, and links ideas. Supports pause/resume, click-a-word-to-start, and next/previous sentence.
+- **Speech (`src/tts/`):** browser voices with word-boundary events. A timed fallback moves the highlight when a voice reports no word timings or there are no voices at all.
+- **AI teacher (`src/teacher/`):**
+  - Providers: Claude (Anthropic SDK), any OpenAI-compatible server (Ollama, LM Studio, llama.cpp, vLLM, OpenRouter, Groq, Together, Mistral, DeepSeek, OpenAI), Gemini, an in-browser model (WebLLM), and a free dictionary mode.
+  - The model returns JSON notes, which are validated, repaired if broken, cached in IndexedDB and fetched ahead of time.
+  - Teaching modes: language learning, studying a subject, or just reading. A density setting controls how often the teacher stops. An "explain in" language setting.
+- **UI (`src/ui/`):**
+  - Big-text reader with focus modes and an animated pen pointer.
+  - Hand-drawn SVG underlines, circles and boxes; handwritten margin notes; arrows that route under the text lines; dashed links between related phrases.
+  - Mobile layout with notes cards. Concept board with Markdown/CSV export. Recap questions, Pomodoro timer, three themes, keyboard shortcuts.
+- **Sample book:** *The Wonderful Wizard of Oz*, chapter 1 opening, with hand-written teacher notes modelled on the video.
+- **Deploy:** GitHub Actions CI, a GitHub Pages workflow, `netlify.toml`, `vercel.json`.
+
+**Bugs found and fixed during testing:**
+- Arrows to the margin crossed through the text like a strikethrough. They now run in the gap under each line.
+- Custom button styles overrode Tailwind classes (the play button wasn't round). Moved them into `@layer components`.
+- Devices with no voices waited 1.5 s before every sentence because the empty voice list was reloaded each time. Voices now load once.
+- Speech that never starts now switches to timed highlighting for the rest of the session.
+- Small models' key ideas sent as plain strings are now accepted.
+- mammoth needs `buffer` under Node but `arrayBuffer` in the browser. Both are passed.
+- The concept board showed words not yet read. It now shows only what has been explained.
+
+**Verification:**
+- 34 unit tests: parsers for every format, segmentation, JSON repair, script builder, player, and annotator with a mocked Ollama endpoint.
+- 11 Playwright checks: real PDF, DOCX and EPUB uploads, highlighting, notes, the mocked AI teacher, and the phone layout.
+
+### 3. Natural voice (Kokoro): commit `8ab018f`
+
+**Request:** find an amazing natural voice tool like Kokoro.
+
+**Choice:** Kokoro-82M (Apache-2.0) through `kokoro-js`, running in a Web Worker. It uses WebGPU when available, otherwise multi-threaded WASM. Plus a generic engine for any server with OpenAI's `/v1/audio/speech` API, covering Kokoro-FastAPI (local), OpenAI TTS and similar servers.
+
+- **Shared audio engine (`src/tts/audioClip.ts`):**
+  - Splits speech into phrases with a short first phrase, so sound starts sooner.
+  - Prepares the next phrase and the next sentence while the current one plays.
+  - Times the highlight from the audio: silence is trimmed, then the time is spread over the words by syllables and punctuation.
+  - Falls back to the device voice on any error.
+- **Voices:** 13 curated Kokoro voices. Heart reads by default, Michael is the teacher.
+- **Speed headers:** cross-origin isolation (`COOP: same-origin`, `COEP: credentialless`) on the dev and preview servers, Netlify and Vercel, so ONNX Runtime can use every CPU core.
+- **UI:** a voice picker in Settings, a 🎙️ toggle in the control bar, download progress, and an error toast.
+
+**Environment change:** created a personal cloud environment, "Book-Reader". It allows `huggingface.co`, `us.aws.cdn.hf.co`, `cas-bridge.xethub.hf.co`, `cdn-lfs.hf.co`, `cdn-lfs-us-1.hf.co` and `cdn.jsdelivr.net`, so the real model could be downloaded and tested.
+
+**Measurements (sandbox, 4 CPU cores, no GPU):**
+
+| Run | Result |
+|---|---|
+| Node (native) | Model loads in 9 s. 8.1 s of speech generated in 6.5 s, about 1.25× real time. |
+| Browser, WASM, single thread | About 0.35× real time. |
+| Browser, cross-origin isolated, 4 threads, phrase streaming | About 0.6× real time. |
+
+**Fixes found while measuring:**
+- Prefetched audio jumped ahead of the current sentence in the worker queue. The current speech is now requested first.
+- The first phrase was too long, so the first sound came late. It is now about 60 characters.
+
+**Verification:**
+- 38 unit tests.
+- 12 Playwright checks. Includes a mocked speech server, plus an opt-in real Kokoro run (`E2E_KOKORO=1 npm run e2e`) that downloads the model and checks that its audio moves the highlight.
+
+Sample clips were generated and shared: "Heart" reading, "Michael" explaining.
+
+### 4. README: commit `627fb9c`
+
+Added the user-supplied sections:
+- "Run it on your own computer": clone, install, dev and production build, local Kokoro, Kokoro-FastAPI and Ollama.
+- "Connect Kokoro locally with Hugging Face": in browser, Kokoro-FastAPI, manual model download with `huggingface-cli`, voice table and troubleshooting.
+
+### 5. GitHub question
+
+The user didn't see the update on GitHub. Checked: all commits are on the remote, and the branch is the repository's default. Likely cause is a cached page or looking for a `main` branch that doesn't exist. Offered to create `main` or open a pull request.
+
+### Not yet verified
+
+- Live calls to Claude, OpenAI or Gemini (no API keys in the sandbox).
+- WebLLM in-browser models (no WebGPU in headless Chromium).
+- The OCR path for scanned PDFs and photos.
+- The free dictionary mode (`api.dictionaryapi.dev` is blocked in the sandbox).
+- Audible speech from the device voice.
+- Kokoro on WebGPU.
+
+### Known limitations and next steps
+
+- In-browser Kokoro speaks English only. Other languages use the device voice; Kokoro-FastAPI supports more.
+- On slow CPUs without a GPU, Kokoro pauses between phrases.
+- GitHub Pages can't send the speed headers, so prefer Netlify or Vercel for the in-browser voice.
+- The highlight timing for neural voices is estimated. Exact timings are possible via Kokoro-FastAPI's captioned speech endpoint.
+- The app can't load Kokoro from a local folder yet; the model location would need to be configurable.
+- On phones, margin notes appear below the paragraph instead of beside it.
+- File parsing runs on the main thread (the PDF and OCR libraries use their own workers).
+- No `main` branch and no pull request yet. Waiting for the user's choice.

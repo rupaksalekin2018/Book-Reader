@@ -139,6 +139,15 @@ From LaTeX the app understands:
     - "a times the quantity b plus c" and "sine squared of theta";
     - "e to the minus lambda t", "negative 5" and "theta superscript t";
     - a spoken "times" where multiplication is implied.
+  - *AI, ML and linear algebra:*
+    - "A in R m by n", "the Frobenius norm of A", "column j of A", "A pseudo-inverse";
+    - "A is positive semidefinite", "vector x dot vector y", "vector u cross vector v";
+    - "p of y given x, parameterized by theta", "the K L divergence between p and q";
+    - "with mean 0 and covariance I", "the arg max over theta of…", "the indicator that y equals k", "relu of x equals the maximum of 0 and x";
+    - "attention of Q, K and V, equals softmax of Q K transpose over the square root of d sub k, times V";
+    - "the set of x sub i, y sub i, for i from 1 to N", "layer norm of x", "L C E", "d out", "subject to".
+
+    In prose: "7B parameters", "2T tokens", "3×3 convolutions", "1e-4" and "O(n^2)" → "7 billion parameters", "2 trillion tokens", "3 by 3 convolutions", "10 to the minus 4", "big O of n squared".
   - *Chemistry:* `\ce{2H2 + O2 -> 2H2O}` is displayed properly and read "2 H 2 plus O 2 yields 2 H 2 O".
   - *Paper abbreviations:* "Fig. 3", "Eq. 2", "i.e.", "e.g.", "vs.", "et al.", "±" and "p < 0.05" → "Figure 3", "Equation 2", "that is", "for example", "versus", "plus or minus", "p less than 0.05". These no longer break sentences.
   - Inline maths fits its sentence: "The gradient $\nabla L$" reads "The gradient of L", and "with $\eta > 0$" reads "with eta greater than 0".

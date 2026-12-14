@@ -81,6 +81,21 @@ export function leadingUnit(text: string, plural = true): { len: number; spoken:
   return null;
 }
 
+/** "n^2" → "n squared", "2^k" → "2 to the k", "n^{-1}" → "n to the minus 1". */
+function caretPowers(s: string): string {
+  return s
+    .replace(/([A-Za-z0-9]+)\^\{?([-−]?[\dA-Za-z]+)\}?/g, (_m, b: string, e: string) => {
+      const x = e.replace('−', '-');
+      if (x === '2') return `${b} squared`;
+      if (x === '3') return `${b} cubed`;
+      if (x.startsWith('-')) return `${b} to the minus ${x.slice(1)}`;
+      return `${b} to the ${/^\d+$/.test(x) ? ordinal(x) : x}`;
+    })
+    .replace(/\*/g, ' times ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Speech substitutions for a piece of prose, in order, non-overlapping. */
 export function scienceSubs(text: string): Sub[] {
   const subs: Sub[] = [];
@@ -108,7 +123,8 @@ export function scienceSubs(text: string): Sub[] {
     const mant = m[1] ?? m[4];
     const exp = m[2] ?? (m[3] ? fromSup(m[3]) : undefined) ?? m[5] ?? m[6] ?? (m[7] ? fromSup(m[7]) : undefined);
     if (!exp) continue;
-    let spoken = mant ? `${mant.replace('−', 'minus ')} times ${tenToThe(exp)}` : tenToThe(exp);
+    // "1e-4" is just "10 to the minus 4"
+    let spoken = mant && !/^[−-]?1(\.0+)?$/.test(mant) ? `${mant.replace('−', 'minus ')} times ${tenToThe(exp)}` : `${mant?.startsWith('-') || mant?.startsWith('−') ? 'minus ' : ''}${tenToThe(exp)}`;
     let end = m.index + m[0].length;
     const unit = unitAfter(text.slice(end), true);
     if (unit && /^\s/.test(text.slice(end)) === /^\s/.test(text.slice(end, end + 1))) {
@@ -116,6 +132,31 @@ export function scienceSubs(text: string): Sub[] {
       end += unit.len;
     }
     add(m.index, end, spoken);
+  }
+
+  // 1b. ML sizes and dimensions: "7B parameters", "2T tokens", "1.5M images", "3×3 convolutions", "224 × 224".
+  const counts = /(?<![\w.])(\d+(?:\.\d+)?)([KMBT])(?![A-Za-z0-9])/g;
+  const SCALE: Record<string, string> = { K: 'thousand', M: 'million', B: 'billion', T: 'trillion' };
+  while ((m = counts.exec(text))) {
+    // "300K" right before a unit-ish context could be kelvin; counts are followed by a noun or end of phrase.
+    const next = text.slice(m.index + m[0].length).match(/^[\s-]*([A-Za-z]+)/)?.[1] ?? '';
+    if (m[2] === 'K' && /^(temperature|degrees?)$/i.test(next)) continue;
+    add(m.index, m.index + m[0].length, `${m[1]} ${SCALE[m[2]]}`);
+  }
+  const dims = /(?<![\w.])(\d+)\s?[×x✕]\s?(\d+)(?:\s?[×x✕]\s?(\d+))?(?![\w.^])/g;
+  while ((m = dims.exec(text))) {
+    if (m[2] === '10' && /^\^|^[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]/.test(text.slice(m.index + m[0].length))) continue; // scientific notation
+    add(m.index, m.index + m[0].length, `${m[1]} by ${m[2]}${m[3] ? ` by ${m[3]}` : ''}`);
+  }
+
+  // 1c. Big-O and powers written in plain text: "O(n^2)", "O(n log n)", "n^2", "2^k".
+  const bigO = /\b([OΘΩo])\(([^()]{1,40})\)/g;
+  const OWORD: Record<string, string> = { O: 'big O of', Θ: 'big theta of', Ω: 'big omega of', o: 'little o of' };
+  while ((m = bigO.exec(text))) add(m.index, m.index + m[0].length, `${OWORD[m[1]]} ${caretPowers(m[2])}`);
+  const caret = /(?<![\w])([A-Za-z]|\d+)\^(\{?[-−]?[\dA-Za-z]+\}?)(?![\w])/g;
+  while ((m = caret.exec(text))) {
+    if (m[1] === '10') continue;
+    add(m.index, m.index + m[0].length, caretPowers(m[0]));
   }
 
   // 2. Ranges and numbers with units: "10–20 nm", "±5 %", "37 °C", "9.8 m/s²", "250 mL".

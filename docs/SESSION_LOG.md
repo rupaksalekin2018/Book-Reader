@@ -4,6 +4,48 @@ A running record of work sessions on Read With Me: what was asked, what was buil
 
 ---
 
+## 2026-12-14 (continued): AI, ML and linear algebra notation
+
+**Request:** read AI, ML and linear algebra notation smoothly too.
+
+**Audit:** 45 typical expressions (transformers, VAEs, regression, optimization, kernels) and ML prose. Main problems:
+- `p(x|z)` read as an absolute value; `D_KL(p‖q)` read as a product with a norm;
+- `ℝ^{m×n}` read "times"; `A_{:,j}` read "A sub, j"; `A ⪰ 0` read "succeq";
+- `\arg\max` read "the argument of the maximum"; `O(n^2)` read "O times…";
+- `max(0, x)` lacked "and"; a "times" was missing after `softmax(…)V`;
+- in prose, "7B" read as "7 byte" and "2T" as "2 tesla".
+
+**What changed** (`mathSpeech.ts`, `sciText.ts`):
+- **Linear algebra:**
+  - "m by n" spaces; "column j of A" / "row i of A";
+  - Frobenius, nuclear and operator norms; "pseudo-inverse";
+  - positive (semi)definite; "dot" and "cross" between vectors.
+- **Probability:**
+  - a lone "|" inside a function's brackets means "given";
+  - ";" in arguments → "parameterized by";
+  - the K L divergence "between p and q";
+  - normal distribution "covariance" when the second argument is a matrix;
+  - "the indicator that …".
+- **ML functions:**
+  - arguments joined with "and"; "times" after a call followed by a value;
+  - "the arg max over …"; "big O of";
+  - camelCase names split ("layer norm", "multi head");
+  - acronym subscripts spelled ("L C E"); text subscripts as words ("d in", "d out");
+  - `\text{s.t.}` → "subject to";
+  - dataset sets "for i from 1 to N".
+- **ML prose:**
+  - K/M/B/T counts → thousand, million, billion, trillion (still "300 K" → kelvin);
+  - "3×3" → "3 by 3"; "1e-4" → "10 to the minus 4";
+  - big-O and caret powers in plain text.
+- **Fix:** a full stop after a function argument could be dropped.
+
+**Verification:**
+- 200 unit tests, including 41 new ML/linear-algebra cases.
+- 23 browser checks pass.
+- A 39-second Kokoro recording of the ML reading was shared with the user.
+
+---
+
 ## 2026-12-14 (continued): Natural science and maths reading
 
 **Request:** Paper Mode missed scientific notation and didn't sound natural for science and mathematical language.

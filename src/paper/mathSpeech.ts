@@ -35,9 +35,9 @@ const SYMBOLS: Record<string, string> = {
   iff: 'if and only if', Leftrightarrow: 'if and only if', leftrightarrow: 'corresponds to', mapsto: 'maps to', uparrow: 'increases', downarrow: 'decreases', rightleftharpoons: 'is in equilibrium with',
   // operators
   cdot: 'times', times: 'times', div: 'divided by', pm: 'plus or minus', mp: 'minus or plus', ast: 'star', star: 'star', circ: 'composed with', bullet: 'dot',
-  otimes: 'tensor', oplus: 'direct sum', odot: 'times, element-wise,', cup: 'union', cap: 'intersection', setminus: 'minus', wedge: 'and', land: 'and', vee: 'or', lor: 'or',
+  otimes: 'tensor', oplus: 'direct sum', odot: 'element-wise times', cup: 'union', cap: 'intersection', setminus: 'minus', wedge: 'and', land: 'and', vee: 'or', lor: 'or',
   neg: 'not', lnot: 'not', forall: 'for all', exists: 'there exists', nexists: 'there is no', emptyset: 'the empty set', varnothing: 'the empty set',
-  infty: 'infinity', partial: 'partial', prime: 'prime', dagger: 'dagger', top: 'transpose', intercal: 'transpose',
+  infty: 'infinity', succ: 'succeeds', prec: 'precedes', succeq: 'is greater than or equal to, in the semidefinite order,', preceq: 'is less than or equal to, in the semidefinite order,', partial: 'partial', prime: 'prime', dagger: 'dagger', top: 'transpose', intercal: 'transpose',
   ldots: 'dot dot dot', cdots: 'dot dot dot', dots: 'dot dot dot', vdots: 'dot dot dot', ddots: 'dot dot dot', therefore: 'therefore', because: 'because',
   angle: 'the angle', triangle: 'triangle', degree: 'degrees', Re: 'the real part of', Im: 'the imaginary part of', wp: 'p', square: 'square', Box: 'the d’Alembertian of',
   rangle: '', rvert: '', rVert: '', rfloor: '', rceil: '', rbrace: '', vert: '',
@@ -183,6 +183,7 @@ function powerWords(sup: string[], supRaw: string, baseIsNumber: boolean): strin
   if (/^\\(top|intercal)$/.test(r) || r === 'T' || r === '\\mathsf{T}' || r === '\\mathrm{T}') return ['transpose'];
   if (r === '-1') return ['inverse'];
   if (r === '-T' || r === '-\\top') return ['inverse transpose'];
+  if (r === '+') return ['pseudo-inverse'];
   if (/^('|\\prime)+$/.test(r) || /^prime( prime)*$/.test(s)) return [s];
   if (/^(\*|\\ast|\\star)$/.test(r)) return ['star'];
   if (r === '\\dagger' || r === 'H') return [r === 'H' ? 'Hermitian' : 'dagger'];
@@ -202,6 +203,8 @@ interface Ctx {
   inSet?: boolean;
   /** Inside a limit's subscript: \to reads "approaches". */
   inLimit?: boolean;
+  /** Inside the brackets of a function call: ";" reads "parameterized by". */
+  inArgs?: boolean;
 }
 
 class Reader {
@@ -289,15 +292,31 @@ class Reader {
     const out: string[] = [];
     if (sc.sub?.length) {
       const w = this.sub(sc.sub);
-      const r = raw(sc.sub).replace(/\\(text|mathrm|textrm|operatorname|mathit)\s*/g, '').replace(/[{}\s]/g, '');
-      // x_{max}, x_{\text{train}} → "x max", "x train"; x_i → "x sub i"
-      if (/^[A-Za-z]{2,}$/.test(r) && !/^[a-z]{2}$/.test(r)) out.push(r.toLowerCase());
+      const rawSub = raw(sc.sub);
+      const isText = /\\(text|mathrm|textrm|operatorname|mathit|textsf|mathsf)/.test(rawSub);
+      const r = rawSub.replace(/\\(text|mathrm|textrm|operatorname|mathit|textsf|mathsf)\s*/g, '').replace(/[{}\s]/g, '');
+      // A_{:,j} → "column j of", A_{i,:} → "row i of" (the base is said after, see sliceOf)
+      const col = r.match(/^:,(.+)$/);
+      const row = r.match(/^(.+),:$/);
+      if (col || row) {
+        this.slice = col ? ['column', ...this.sub(tokenize(col[1]))] : ['row', ...this.sub(tokenize(row![1]))];
+        if (sc.sup?.length) out.push(...powerWords(this.sub(sc.sup), raw(sc.sup), baseIsNumber));
+        return out;
+      }
+      // x_{max}, x_{\text{train}}, d_{\text{in}} → "x max", "x train", "d in"; L_{CE} → "L C E"; x_i → "x sub i"
+      if (/^[A-Z]{2,4}$/.test(r)) out.push(r.split('').join(' '));
+      else if (/^[A-Za-z]{2,}$/.test(r) && (isText || !/^[a-z]{2}$/.test(r))) out.push(splitCamel(r));
       else if (/^\\?(max|min)$/.test(r)) out.push(r.replace('\\', ''));
       else out.push('sub', ...w);
     }
     if (sc.sup?.length) out.push(...powerWords(this.sub(sc.sup), raw(sc.sup), baseIsNumber));
     return out;
   }
+
+  /** Set by a matrix slice subscript: "column j" → said before the base ("column j of A"). */
+  slice: string[] | null = null;
+  /** The words of the last atom (to spot "vector x · vector y"). */
+  prevPhrase = '';
 
   push(out: string[], words: string[]) {
     const first = words.find((w) => w && w !== ',');
@@ -306,6 +325,8 @@ class Reader {
     for (const w of words) if (w) out.push(w);
     const last = out.filter((w) => w && w !== ',').at(-1);
     if (last) this.prev = last;
+    const firstNew = words.find((w) => w && w !== ',');
+    if (firstNew) this.prevPhrase = words.filter((w) => w && w !== ',').join(' ');
   }
 
   seq(stop: (t: Tok) => boolean): string[] {
@@ -360,8 +381,21 @@ class Reader {
         this.integrals--;
         return [',', 'd', v, ','];
       }
+      // O(n²) → "big O of n squared"
+      if (c === 'O' && isChar(this.peek(), '(')) return ['big O of'];
+      // D_{KL}(p ‖ q) → "the K L divergence between p and q"
+      if (c === 'D' && this.peek()?.t === 'sub' && /^\{?\\?(mathrm|text|operatorname)?\s*\{?KL\}?\}?$/.test(raw(this.toks.slice(this.i + 1, this.i + 1 + Math.max(1, this.groupLengthAt(this.i + 1) + 2))).replace(/\s/g, ''))) {
+        this.i++;
+        this.takeArg();
+        if (isChar(this.peek(), '(')) return this.divergence();
+        return ['the K L divergence'];
+      }
       const sc = this.scriptToks();
-      const words = [c, ...this.scriptWords(sc)];
+      let words = [c, ...this.scriptWords(sc)];
+      if (this.slice) {
+        words = [...this.slice, 'of', c];
+        this.slice = null;
+      }
       // f(x), p(x), y(t) are functions; a(b+c), k(x−1), 2(…) are products.
       if (isChar(this.peek(), '(') && !FUNCTION_LETTERS.test(c) && !sc.sup && !this.parenHasComma()) return [...words, 'times'];
       return this.ofIfCall(words, sc);
@@ -371,6 +405,8 @@ class Reader {
       case '[':
         return this.bracket(c);
       case '|':
+        // p(x | z): a lone bar inside a function's brackets means "given"
+        if (!this.hasClosingBar()) return ['given'];
         return this.delimited((x) => isChar(x, '|'), 'the absolute value of');
       case '-': {
         const unary = !this.prev || /^(equals|is|plus|minus|times|over|to|of|from|,|\(|and|than|in|as|power|the|sub)$/.test(this.prev) || this.prev.endsWith(' to') || this.prev.endsWith(' of') || this.prev.endsWith(' than');
@@ -391,7 +427,8 @@ class Reader {
       case ',':
         return [','];
       case ';':
-        return [';'];
+        // p(y | x; θ) → "…, parameterized by theta"
+        return this.ctx.inArgs ? [', parameterized by'] : [';'];
       case '.':
         return ['.'];
       case ':':
@@ -497,8 +534,12 @@ class Reader {
       const kind = open === '[' && isChar(closer, ']') ? 'the closed interval' : open === '(' && isChar(closer, ')') ? 'the open interval' : 'the interval';
       return [kind, 'from', ...a, 'to', ...b];
     }
-    const words = topCommas.map((p) => this.sub(p)).reduce<string[]>((acc, w, k) => (k ? [...acc, ',', ...w] : w), []);
+    const isCall = this.prev === 'of' || this.prev.endsWith(' of');
+    const args = topCommas.map((p) => this.sub(p, isCall ? { ...this.ctx, inArgs: true } : this.ctx));
+    // f(a, b) → "f of a and b"; f(a, b, c) → "f of a, b and c"
+    const words = isCall && args.length > 1 ? joinAnd(args) : args.reduce<string[]>((acc, w, k) => (k ? [...acc, ',', ...w] : w), []);
     const sc = this.scriptToks();
+    if (isCall && !sc.sup && !sc.sub) return [...words, ...this.thenTimes(complexity(words) > 2)];
     // a(b + c), 2(x − 1), Xᵀ(Xθ − y): a product with a grouped sum → "times the quantity …"
     if (!sc.sup && !sc.sub && hasOperator(words) && topCommas.length === 1) {
       if (this.prev === 'times') return ['the quantity', ...words, ','];
@@ -522,7 +563,8 @@ class Reader {
   norm(isClose: (t: Tok) => boolean): string[] {
     const inner = this.sub(this.takeUntil(isClose));
     const sc = this.scriptToks();
-    const p = sc.sub ? this.sub(sc.sub).join(' ') : '';
+    const pr = sc.sub ? raw(sc.sub).replace(/[{}\s]/g, '').replace(/\\(mathrm|text)/g, '') : '';
+    const p = pr === 'F' ? 'Frobenius' : pr === '*' || pr === '\\ast' ? 'nuclear' : pr === 'op' ? 'operator' : sc.sub ? this.sub(sc.sub).join(' ') : '';
     const squared = sc.sup && raw(sc.sup).replace(/[{}\s]/g, '') === '2';
     const lead = `the ${squared ? 'squared ' : ''}${p ? `${p === 'infinity' ? 'infinity' : p} ` : ''}norm of`;
     const extra = sc.sup && !squared ? powerWords(this.sub(sc.sup), raw(sc.sup), false) : [];
@@ -557,6 +599,7 @@ class Reader {
       w.push('of');
       return w;
     }
+    if (name === 'KL' && isChar(this.peek(), '(')) return this.divergence();
     if (name in FUNCTIONS) return this.func(FUNCTIONS[name], name);
     if (name === 'exp') {
       if (isChar(this.peek(), '(')) {
@@ -584,6 +627,9 @@ class Reader {
       return [this.ctx.inLimit ? 'approaches' : 'goes to'];
     }
     if (name === 'mid') return [this.ctx.inSet ? 'such that' : 'given'];
+    if ((name === 'cdot' || name === 'times') && /^vector /.test(this.prevPhrase) && isCmd(this.peek(), ['mathbf', 'boldsymbol', 'bm', 'vec'])) return [name === 'cdot' ? 'dot' : 'cross'];
+    if ((name === 'succeq' || name === 'succ') && isChar(this.peek(), '0')) return (this.i++, [name === 'succeq' ? 'is positive semidefinite' : 'is positive definite']);
+    if ((name === 'preceq' || name === 'prec') && isChar(this.peek(), '0')) return (this.i++, [name === 'preceq' ? 'is negative semidefinite' : 'is negative definite']);
     if (name in SYMBOLS) return [SYMBOLS[name], ...this.scriptWords(this.scriptToks())];
     if (name in ACCENT) {
       const [word, pos] = ACCENT[name];
@@ -631,7 +677,13 @@ class Reader {
           const over = sc.sub ? ['over', ...this.sub(sc.sub).map((w) => (w === 'is distributed as' ? 'distributed as' : w)), ','] : [];
           return [BLACKBOARD[letter], ...over, 'of'];
         }
-        if (sc.sup && BLACKBOARD[letter]) return [letter, ...this.sub(sc.sup)]; // ℝ^d → "R d"
+        if (sc.sup && BLACKBOARD[letter]) return [letter, ...this.sub(sc.sup).map((w) => (w === 'times' ? 'by' : w))]; // ℝ^{m×n} → "R m by n"
+        if ((letter === '1' || letter === 'I') && (isChar(this.peek(), '[') || isChar(this.peek(), '(') || isCmd(this.peek(), 'left'))) {
+          if (isCmd(this.peek(), 'left')) this.i++;
+          const open = (this.toks[this.i++] as { v: string }).v;
+          const cond = this.sub(this.takeUntil((x) => isChar(x, open === '[' ? ']' : ')'), (x) => isChar(x, open)));
+          return ['the indicator that', ...cond, ','];
+        }
         return [BLACKBOARD[letter] ?? `blackboard ${letter}`, ...this.scriptWords(sc)];
       }
       case 'frac':
@@ -697,6 +749,7 @@ class Reader {
         return this.delimited((x) => isCmd(x, ['rvert', 'vert']) || isChar(x, '|'), 'the absolute value of');
       case 'lVert':
       case 'Vert':
+        if (!this.hasClosingNorm()) return ['and'];
         return this.norm((x) => isCmd(x, ['rVert', 'Vert']));
       case 'langle': {
         const parts = splitTop(this.takeUntil((x) => isCmd(x, 'rangle'), (x) => isCmd(x, 'langle')), (x) => isChar(x, ',') || isChar(x, '|') || isCmd(x, 'mid'));
@@ -711,7 +764,15 @@ class Reader {
       case 'lbrace': {
         const inner = this.takeUntil((x) => isCmd(x, 'rbrace'), (x) => isCmd(x, 'lbrace'));
         const cond = splitTop(inner, (x) => isChar(x, ':') || isCmd(x, 'mid') || isChar(x, '|'));
-        const sc = this.scriptWords(this.scriptToks());
+        const scT = this.scriptToks();
+        if (scT.sub && cond.length < 2) {
+          // {(x_i, y_i)}_{i=1}^N → "the set of x sub i, y sub i, for i from 1 to N"
+          const lo = this.sub(scT.sub);
+          const k = lo.indexOf('equals');
+          const range = k > 0 ? [...lo.slice(0, k), 'from', ...lo.slice(k + 1)] : lo;
+          return ['the set of', ...this.sub(inner), ', for', ...range, ...(scT.sup ? ['to', ...this.sub(scT.sup)] : []), ','];
+        }
+        const sc = this.scriptWords(scT);
         if (cond.length === 2) return ['the set of', ...this.sub(cond[0]), 'such that', ...this.sub(cond[1], { ...this.ctx, inSet: true }), ',', ...sc];
         return ['the set containing', ...this.sub(inner), ',', ...sc];
       }
@@ -738,10 +799,12 @@ class Reader {
           const sc = this.scriptToks();
           return [LIMIT_OPS[op], 'over', ...this.sub(sc.sub!, { ...this.ctx, inLimit: true }), 'of'];
         }
+        if (key === 'KL' && isChar(this.peek(), '(')) return this.divergence();
         if (key in FUNCTIONS) return this.func(FUNCTIONS[key], key);
         const sc = this.scriptToks();
         // single letters stay letters; ALLCAPS abbreviations are spelled; words are read as words
-        const said = /^[A-Z]{2,4}$/.test(key) ? key.split('').join(' ') : body;
+        if (TEXT_WORDS[key]) return [TEXT_WORDS[key]];
+        const said = /^[A-Z]{2,4}$/.test(key) ? key.split('').join(' ') : splitCamel(body);
         return this.ofIfCall([said, ...this.scriptWords(sc)], sc);
       }
       case 'SI':
@@ -839,6 +902,59 @@ class Reader {
     }
   }
 
+  groupLengthAt(at: number): number {
+    const save = this.i;
+    this.i = at;
+    const n = this.groupLength();
+    this.i = save;
+    return n;
+  }
+
+  /** After a function's (arguments): a value right after is multiplied ("softmax(…) V" → ", times V"). */
+  thenTimes(pause: boolean): string[] {
+    const n = this.peek();
+    // "f(x) dx" inside an integral: the differential follows, not a product
+    if (this.integrals > 0 && isChar(n, 'd')) return [];
+    const value = (isChar(n) && /[a-zA-Z0-9(]/.test(n.v)) || isCmd(n, [...Object.keys(GREEK_WORDS), 'mathbf', 'boldsymbol', 'mathcal', 'sqrt', 'frac', 'hat', 'bar', 'tilde']);
+    const ends = !n || n.t === 'close' || n.t === 'nl' || n.t === 'amp' || (isChar(n) && /[.,;)\]]/.test(n.v));
+    return value ? [',', 'times'] : pause && !ends ? [','] : [];
+  }
+
+  /** Is there a matching "|" before this bracket level closes? (otherwise "|" means "given") */
+  hasClosingBar(): boolean {
+    let depth = 0;
+    for (let j = this.i; j < this.toks.length; j++) {
+      const x = this.toks[j];
+      if (isChar(x, '(') || isChar(x, '[') || x.t === 'open') depth++;
+      else if (isChar(x, ')') || isChar(x, ']') || x.t === 'close') {
+        if (--depth < 0) return false;
+      } else if (depth === 0 && isChar(x, '|')) return true;
+    }
+    return this.ctx.inArgs ? false : true;
+  }
+
+  /** Same for ‖: D(p ‖ q) has a single ‖ inside the brackets. */
+  hasClosingNorm(): boolean {
+    let depth = 0;
+    for (let j = this.i; j < this.toks.length; j++) {
+      const x = this.toks[j];
+      if (isChar(x, '(') || isChar(x, '[') || x.t === 'open') depth++;
+      else if (isChar(x, ')') || isChar(x, ']') || x.t === 'close') {
+        if (--depth < 0) return false;
+      } else if (depth === 0 && isCmd(x, ['Vert', 'rVert'])) return true;
+    }
+    return !this.ctx.inArgs;
+  }
+
+  /** KL(p ‖ q) → "the K L divergence between p and q". */
+  divergence(): string[] {
+    this.i++; // (
+    const inner = this.takeUntil((x) => isChar(x, ')'), (x) => isChar(x, '('));
+    const parts = splitTop(inner, (x) => isCmd(x, ['Vert', 'parallel', 'mid']) || isChar(x, '|') || isChar(x, ','));
+    if (parts.length === 2) return ['the K L divergence between', ...this.sub(parts[0], { ...this.ctx, inArgs: true }), 'and', ...this.sub(parts[1], { ...this.ctx, inArgs: true }), ','];
+    return ['the K L divergence of', ...this.sub(inner), ','];
+  }
+
   groupLength(): number {
     let depth = 0;
     for (let j = this.i; j < this.toks.length; j++) {
@@ -851,6 +967,12 @@ class Reader {
 
   /** sin, log_2, sin^2, \det ... followed by "of". */
   func(word: string, name: string): string[] {
+    // \arg\max_θ, \arg\min_θ → "the arg max over theta of"
+    if (name === 'arg' && isCmd(this.peek(), ['max', 'min'])) {
+      const op = (this.toks[this.i++] as { v: string }).v;
+      const sc0 = this.scriptToks();
+      return [`the arg ${op}`, ...(sc0.sub ? ['over', ...this.sub(sc0.sub)] : []), 'of'];
+    }
     const sc = this.scriptToks();
     const w = [word];
     if (sc.sub) {
@@ -867,11 +989,11 @@ class Reader {
       const open = (this.toks[this.i++] as { v: string }).v;
       const inner = this.takeUntil((x) => isChar(x, open === '(' ? ')' : ']'), (x) => isChar(x, open));
       const parts = splitTop(inner, (x) => isChar(x, ','));
-      const words = parts.map((p) => this.sub(p)).reduce<string[]>((acc, x, k) => (k ? [...acc, 'and', ...x] : x), []);
+      const words = joinAnd(parts.map((p) => this.sub(p, { ...this.ctx, inArgs: true })));
       const after = this.scriptToks();
       if (after.sup) return ['the quantity', ...w, ...words, ',', ...this.scriptWords(after)];
       if (after.sub) return [...w, ...words, ',', ...this.scriptWords(after)];
-      return [...w, ...words, ...(complexity(words) > 2 ? [','] : [])];
+      return [...w, ...words, ...this.thenTimes(complexity(words) > 2)];
     }
     return w;
   }
@@ -880,7 +1002,12 @@ class Reader {
   distribution(name: string, labels: [string, string]): string[] {
     this.i++; // (
     const parts = splitTop(this.takeUntil((x) => isChar(x, ')'), (x) => isChar(x, '(')), (x) => isChar(x, ',') || isChar(x, ';'));
-    if (parts.length === 2) return [name, labels[0], ...this.sub(parts[0]), labels[1], ...this.sub(parts[1]), ','];
+    if (parts.length === 2) {
+      const second = this.sub(parts[1]);
+      // 𝒩(0, I), 𝒩(μ, Σ): a matrix second argument is a covariance
+      const matrix = /^(matrix |the identity|capital sigma|[A-Z]$)/.test(second.join(' ')) || /^(I|\\Sigma|\\mathbf\{?I|\\boldsymbol\{?\\Sigma)/.test(raw(parts[1]).trim());
+      return [name, labels[0], ...this.sub(parts[0]), matrix && labels[1] === 'and variance' ? 'and covariance' : labels[1], ...second, ','];
+    }
     return [name, 'with', ...this.sub(parts.flat()), ','];
   }
 
@@ -958,6 +1085,26 @@ class Reader {
     return filled.flatMap((r, i) => [...r.flat(), i < filled.length - 1 ? (r.flat()[0] === 'equals' || filled[i + 1]?.flat()[0] === 'equals' ? ',' : '.') : '']);
   }
 }
+
+/** "LayerNorm" → "layer norm", "MultiHead" → "multi head"; keeps short ALLCAPS as letters. */
+function splitCamel(w: string): string {
+  if (/^[A-Z]{2,4}$/.test(w)) return w.split('').join(' ');
+  return w
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(' ')
+    .map((x) => (/^[A-Z]{2,4}$/.test(x) ? x.split('').join(' ') : x.toLowerCase()))
+    .join(' ');
+}
+
+/** [a], [a, b], [a, b, c] → "a", "a and b", "a, b and c". */
+function joinAnd(items: string[][]): string[] {
+  if (items.length <= 1) return items[0] ?? [];
+  return items.flatMap((w, k) => (k === 0 ? w : k === items.length - 1 ? ['and', ...w] : [',', ...w]));
+}
+
+/** Words inside \text{} that have a standard spoken form. */
+const TEXT_WORDS: Record<string, string> = { 's.t.': 'subject to', 'st': 'subject to', 'subjectto': 'subject to', 'i.e.': 'that is', 'e.g.': 'for example', 'w.r.t.': 'with respect to', 'iff': 'if and only if', 'otherwise': 'otherwise', 'and': 'and', 'for': 'for', 'if': 'if', 'where': 'where' };
 
 /** Split tokens at top-level separators (outside braces/brackets). */
 function splitTop(toks: Tok[], isSep: (t: Tok) => boolean): Tok[][] {
@@ -1076,7 +1223,8 @@ export function latexToSpeech(tex: string, macros?: Record<string, string>): str
 function tidy(s: string): string {
   return s
     .replace(/\s+([,.;])/g, '$1')
-    .replace(/([,.;])(?:\s*[,.;])+/g, '$1')
+    // ", ." → "." (keep the strongest stop)
+    .replace(/[,.;](?:\s*[,.;])+/g, (m) => (m.includes('.') ? '.' : m.includes(';') ? ';' : ','))
     .replace(/\bof(\s+of)+\b/g, 'of')
     .replace(/\bof\s*([,.;]|$)/g, '$1')
     .replace(/\bthe the\b/g, 'the')

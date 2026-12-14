@@ -85,7 +85,7 @@ describe('natural mathematical language', () => {
     ['\\mathbf{x}^\\top \\mathbf{A} \\mathbf{x}', 'vector x transpose matrix A vector x'],
     ['a(b+c)', 'a times the quantity b plus c'],
     ['(a+b)(a-b)', 'the quantity a plus b, times the quantity a minus b'],
-    ['k(x, y)', 'k of x, y'],
+    ['k(x, y)', 'k of x and y'],
     ['\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}', 'the integral from 0 to infinity of e to the minus x squared, d x, equals the square root of pi over 2'],
     ['\\sqrt[3]{x}', 'the cube root of x'],
     ['\\ce{2H2 + O2 -> 2H2O}', '2 H 2 plus O 2 yields 2 H 2 O'],
@@ -148,5 +148,56 @@ describe('display', () => {
     const html = renderTex('\\ce{2H2 + O2 -> 2H2O}', false);
     expect(html).toContain('katex');
     expect(html).not.toContain('#cc0000');
+  });
+});
+
+describe('AI, ML and linear algebra notation', () => {
+  it.each([
+    ['A \\in \\mathbb{R}^{m \\times n}', 'A in R m by n'],
+    ['W \\in \\mathbb{R}^{d_{\\text{out}} \\times d_{\\text{in}}}', 'W in R d out by d in'],
+    ['A^+', 'A pseudo-inverse'],
+    ['A^{-1}', 'A inverse'],
+    ['A^\\top B', 'A transpose B'],
+    ['\\|A\\|_F', 'the Frobenius norm of A'],
+    ['\\|X\\|_*', 'the nuclear norm of X'],
+    ['\\lambda \\|w\\|_2^2', 'lambda times the squared 2 norm of w'],
+    ['A_{:,j}', 'column j of A'],
+    ['A_{i,:}', 'row i of A'],
+    ['A_{ij}', 'A sub i j'],
+    ['A \\succeq 0', 'A is positive semidefinite'],
+    ['\\Sigma \\succ 0', 'capital sigma is positive definite'],
+    ['\\mathbf{x} \\cdot \\mathbf{y}', 'vector x dot vector y'],
+    ['\\mathbf{u} \\times \\mathbf{v}', 'vector u cross vector v'],
+    ['2 \\cdot 3', '2 times 3'],
+    ['\\operatorname{tr}(A^\\top B)', 'the trace of A transpose B'],
+    ['\\det(A - \\lambda I) = 0', 'the determinant of A minus lambda I, equals 0'],
+    ['z = \\mu + \\sigma \\odot \\epsilon', 'z equals mu plus sigma element-wise times epsilon'],
+    ['\\hat{y} = \\sigma(Wx + b)', 'y hat equals sigma of W x plus b'],
+    ['\\mathrm{softmax}(z)_i = \\frac{e^{z_i}}{\\sum_j e^{z_j}}', 'softmax of z, sub i equals e to the z sub i, all over the sum over j of e to the z sub j'],
+    ['\\mathcal{L}_{\\text{CE}} = -\\sum_i y_i \\log \\hat{y}_i', 'script L C E equals minus the sum over i of y sub i log of y hat sub i'],
+    ['D_{\\mathrm{KL}}(p \\| q)', 'the K L divergence between p and q'],
+    ['\\mathrm{KL}(p \\| q)', 'the K L divergence between p and q'],
+    ['\\operatorname{Attention}(Q,K,V) = \\operatorname{softmax}\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right)V', 'attention of Q, K and V, equals softmax of Q K transpose over the square root of d sub k, times V'],
+    ['p(y \\mid x; \\theta)', 'p of y given x, parameterized by theta'],
+    ['p(x|z)', 'p of x given z'],
+    ['\\operatorname{ReLU}(x) = \\max(0, x)', 'relu of x equals the maximum of 0 and x'],
+    ['\\mathcal{D} = \\{(x_i, y_i)\\}_{i=1}^N', 'script D equals the set of x sub i, y sub i, for i from 1 to N'],
+    ['\\text{LayerNorm}(x)', 'layer norm of x'],
+    ['\\epsilon \\sim \\mathcal{N}(0, I)', 'epsilon is distributed as the normal distribution with mean 0 and covariance I'],
+    ['\\mathcal{N}(0, 1)', 'the normal distribution with mean 0 and variance 1'],
+    ['\\arg\\max_\\theta p(x)', 'the arg max over theta of p of x'],
+    ['O(n^2)', 'big O of n squared'],
+    ['\\min_x f(x) \\text{ s.t. } Ax = b', 'the minimum over x of f of x subject to A x equals b'],
+    ['\\mathbb{1}[y = k]', 'the indicator that y equals k'],
+    ['\\mathbb{E}_{q_\\phi(z|x)}[\\log p_\\theta(x|z)]', 'the expectation over q sub phi of z given x, of log of p sub theta of x given z'],
+    ['K_{ij} = k(x_i, x_j)', 'K sub i j equals k of x sub i and x sub j'],
+    ['\\theta \\leftarrow \\theta - \\eta \\nabla_\\theta \\mathcal{L}', 'theta gets theta minus eta times the gradient with respect to theta of script L'],
+    ['\\mathbf{W}^{(l)}', 'matrix W superscript l'],
+  ])('%s', (tex, spoken) => expect(say(tex)).toBe(spoken));
+
+  it('reads ML writing in prose', () => {
+    expect(prose('We use 3×3 convolutions on 224×224 images with a 1e-4 learning rate and 3e-4 for Adam.')).toBe('We use 3 by 3 convolutions on 224 by 224 images with a 10 to the minus 4 learning rate and 3 times 10 to the minus 4 for Adam.');
+    expect(prose('Attention costs O(n^2) time, versus O(n log n); memory grows as n^2.')).toBe('Attention costs big O of n squared time, versus big O of n log n; memory grows as n squared.');
+    expect(prose('The model has 7B parameters, was trained on 2T tokens and 1.2M images, with 16 GB of memory at 300 K.')).toBe('The model has 7 billion parameters, was trained on 2 trillion tokens and 1.2 million images, with 16 gigabytes of memory at 300 kelvin.');
   });
 });

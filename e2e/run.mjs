@@ -1,7 +1,7 @@
 // End-to-end check in a real browser (Playwright + Chromium).
 // Usage: npm run build && npm run e2e   (screenshots are written to e2e/out/)
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -259,6 +259,15 @@ try {
           return start.apply(this, a);
         };
       });
+      // With `npm run models` done, everything must come from this site: block outside model hosts.
+      const selfHosted = existsSync(path.join(here, '..', 'public', 'models', 'onnx-community', 'Kokoro-82M-v1.0-ONNX', 'onnx', 'model_quantized.onnx'));
+      const outside = [];
+      if (selfHosted) {
+        await k.route(/huggingface\.co|\.hf\.co|cdn\.jsdelivr\.net/, (route) => {
+          outside.push(route.request().url());
+          return route.abort();
+        });
+      }
       const p = await k.newPage();
       await p.goto(BASE);
       assert(await p.evaluate(() => crossOriginIsolated), 'page is not cross-origin isolated');
@@ -267,6 +276,8 @@ try {
       await p.waitForFunction(() => window.__clips.length >= 3, null, { timeout: 120000 });
       const clips = await p.evaluate(() => window.__clips);
       assert(clips.every((d) => d > 0.5), `suspicious clip lengths ${clips}`);
+      assert(outside.length === 0, `requested outside hosts: ${outside.join(', ')}`);
+      if (selfHosted) console.log('  (model, voices and runtime all served by this site)');
       const seen = await activeWords(p, 4000);
       assert(seen.size >= 3, 'highlight did not follow the Kokoro audio');
       await p.screenshot({ path: path.join(out, '7-kokoro.png') });

@@ -186,25 +186,31 @@ docker run --gpus all -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-gpu
 
 Press **▶ Test voice**.
 
-### Option C: Download the model files yourself (offline copy)
+### Option C: Host the model files with the app (self-hosted, no Hugging Face at runtime)
 
-Use the Hugging Face CLI:
+One command downloads Kokoro into `public/models/`:
+
+```bash
+npm run models
+```
+
+It fetches the CPU model (`onnx/model_quantized.onnx`, 92 MB), the GPU model (`onnx/model.onnx`, 326 MB), and the tokenizer and config files, pinned to a fixed Hugging Face revision. It also copies the 13 voices. Use `npm run models -- --cpu` to skip the GPU model.
+
+After that, `npm run dev` and `npm run build` serve the model from the app's own site, so readers never contact Hugging Face or jsDelivr:
+- The voice worker checks for `models/onnx-community/Kokoro-82M-v1.0-ONNX/` next to the app and uses it when present, falling back to Hugging Face for anything missing.
+- ONNX Runtime's loader and WASM are bundled into the build.
+
+`public/models/` is ignored by git (too large); the deploy workflow downloads it again during each build, cached between runs.
+
+You can also download the files manually with the Hugging Face CLI:
 
 ```bash
 pip install -U huggingface_hub
 ```
 
 ```bash
-huggingface-cli download onnx-community/Kokoro-82M-v1.0-ONNX --local-dir ./models/Kokoro-82M-v1.0-ONNX
+huggingface-cli download onnx-community/Kokoro-82M-v1.0-ONNX --local-dir ./public/models/onnx-community/Kokoro-82M-v1.0-ONNX
 ```
-
-Or for the original PyTorch model (used by Python tools and Kokoro-FastAPI):
-
-```bash
-huggingface-cli download hexgrad/Kokoro-82M --local-dir ./models/Kokoro-82M
-```
-
-> The app does not read local model files yet; it always downloads from Hugging Face. Serving the model from your own folder requires the app's model location to be made configurable.
 
 ### Voices
 
@@ -225,10 +231,21 @@ huggingface-cli download hexgrad/Kokoro-82M --local-dir ./models/Kokoro-82M
 
 ## Put it online
 
-`npm run build` creates a fully static site in `dist/` (relative paths and hash routing), so it can be hosted anywhere:
+`npm run build` creates a fully static site in `dist/` (relative paths and hash routing), so it can be hosted anywhere. Run `npm run models` first to include the Kokoro voice model.
 
-- **GitHub Pages:** in repository Settings → Pages, set Source to **GitHub Actions**. `.github/workflows/deploy-pages.yml` publishes on every push to `main`.
-- **Netlify / Vercel / Cloudflare Pages:** import the repo. `netlify.toml` and `vercel.json` are included (build `npm run build`, output `dist`).
+### GitHub Pages (set up in this repo)
+
+1. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions** (one time).
+2. Push to `claude/keen-brahmagupta-1zm667` (the default branch) or `main`, or open **Actions → Deploy to GitHub Pages → Run workflow**.
+3. The site goes live at **https://rupaksalekin2018.github.io/Book-Reader/**.
+
+The workflow (`.github/workflows/deploy-pages.yml`) runs the tests, downloads the Kokoro model (cached between runs), builds, and publishes about 440 MB of app plus model.
+
+GitHub Pages can't send custom headers, so `public/coi-sw.js` (a tiny service worker) adds the cross-origin isolation headers in the browser. That lets the natural voice use every CPU core. The page reloads once on the first visit while it installs.
+
+### Netlify / Vercel / Cloudflare Pages
+
+Import the repo. `netlify.toml` and `vercel.json` are included (build `npm run build`, output `dist`) and send the isolation headers directly. Change the build command to `npm run models && npm run build` to self-host the voice model there too.
 
 ## How it works
 

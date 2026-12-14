@@ -9,6 +9,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Lexend:wght@400;500;700&family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet" />
+    <script>
+      // On hosts without COOP/COEP headers (GitHub Pages), a tiny service worker adds them so the
+      // natural voice can use all CPU cores. Reloads once after it first installs.
+      (function () {
+        if (window.crossOriginIsolated || !window.isSecureContext || !('serviceWorker' in navigator)) return;
+        if (/^(localhost|127\.|\[::1\])/.test(location.hostname)) return;
+        var KEY = 'coi-sw-reloaded';
+        navigator.serviceWorker.register('./coi-sw.js').then(function () {
+          if (navigator.serviceWorker.controller) return;
+          navigator.serviceWorker.ready.then(function () {
+            try {
+              if (sessionStorage.getItem(KEY)) return;
+              sessionStorage.setItem(KEY, '1');
+            } catch (e) {
+              return;
+            }
+            location.reload();
+          });
+        });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

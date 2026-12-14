@@ -32,6 +32,8 @@ let nextId = 1;
 function getWorker(): Worker {
   if (!worker) {
     worker = new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
+    // Model files hosted with the app (scripts/fetch-models.mjs puts them in public/models/).
+    worker.postMessage({ type: 'config', localBase: new URL('models/', document.baseURI).href });
     worker.onmessage = (e: MessageEvent<Out>) => {
       const m = e.data;
       if (m.type === 'status') {

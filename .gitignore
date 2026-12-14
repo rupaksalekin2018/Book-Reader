@@ -3,3 +3,5 @@ dist
 *.log
 .DS_Store
 e2e/out
+# Downloaded by `npm run models` (large; fetched again by the deploy workflow)
+public/models

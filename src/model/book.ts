@@ -1,6 +1,6 @@
 import type { TeacherNotes } from '../teacher/notes';
 
-export type BlockType = 'heading' | 'paragraph' | 'list' | 'quote' | 'code';
+export type BlockType = 'heading' | 'paragraph' | 'list' | 'quote' | 'code' | 'math';
 
 export interface Block {
   type: BlockType;
@@ -9,6 +9,24 @@ export interface Block {
   level?: number;
   /** Optional pre-written teacher notes (used by the built-in sample book). */
   notes?: TeacherNotes;
+  /** Code blocks: programming language, if known (e.g. "python"). */
+  lang?: string;
+  /** Math blocks: "tex" = LaTeX (rendered with KaTeX), "text" = plain Unicode math from a PDF. */
+  format?: 'tex' | 'text';
+  /** Equation/figure/section number shown next to the block. */
+  number?: string;
+}
+
+/** Extra information for scientific papers (Paper Mode). */
+export interface PaperMeta {
+  authors?: string[];
+  abstract?: string;
+  /** LaTeX macros from the paper's preamble, e.g. { "\\R": "\\mathbb{R}" }. */
+  macros?: Record<string, string>;
+  arxivId?: string;
+  year?: string;
+  /** Where the text came from: latex source gives exact equations; pdf is best effort. */
+  source?: 'latex' | 'pdf' | 'html' | 'markdown' | 'text' | 'other';
 }
 
 export interface Chapter {
@@ -22,6 +40,9 @@ export interface BookDoc {
   /** BCP-47 language tag if known (e.g. "en"). */
   lang?: string;
   chapters: Chapter[];
+  /** "paper" opens in Paper Mode. */
+  kind?: 'book' | 'paper';
+  paper?: PaperMeta;
 }
 
 /** A block plus its position, flattened across chapters (the unit the player reads). */

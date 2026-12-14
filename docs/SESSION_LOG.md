@@ -4,6 +4,63 @@ A running record of work sessions on Read With Me: what was asked, what was buil
 
 ---
 
+## 2026-12-14 (continued): Paper Mode
+
+**Request:** a separate feature for reading scientific papers, with proper reading of equations and code, plus taking notes and exporting everything.
+
+### What was built (`src/paper/`, `src/ui/paper/`)
+
+- **Separate screen:** 🔬 Paper Mode at `#/paper/<id>`, loaded only when used (its own 373 KB chunk). The library has a "Study a scientific paper" section and a 🔬 button on every book. Includes an original sample paper on gradient descent.
+- **Inputs:**
+  - **LaTeX** (`latex.ts`): sections and numbering, `\ref`/`\eqref`, citations, macros (`\newcommand`, `\def`, `\DeclareMathOperator`), `align`/`gather`/`eqnarray`, code listings with language, `algorithmic` → pseudocode, tables, theorems, lists, captions, accents, bibliography, `\input` across files.
+  - **Archives** (`archive.ts`): arXiv `.tar.gz`, single gzipped `.tex`, `.tar`, `.zip`.
+  - **arXiv HTML:** reads the LaTeX from `<math alttext>`, plus equation numbers and code languages.
+  - **Markdown:** `$…$` maths is protected from the Markdown parser.
+  - **PDF:** monospace lines become code (indentation kept); maths-like and "(n)"-numbered lines become equations.
+- **Display:** KaTeX for inline and display equations, with numbers; highlight.js for 14 languages; line numbers; pseudocode with rendered maths.
+- **Spoken maths** (`mathSpeech.ts`):
+  - LaTeX → natural English: fractions, powers ("squared", "transpose", "inverse"), sub/superscripts, sums, integrals, limits, arg min/max, roots, binomials, Greek letters, accents, fonts, ℝ/𝔼, norms, "the quantity …", matrices, cases, aligned rows, unknown commands read by name;
+  - Unicode maths from PDFs.
+- **Spoken code** (`codeSpeech.ts`): natural mode (identifiers split, operators as words, calls as "of") and verbatim mode, plus a brief summary.
+- **Speech map** (`parts.ts`): spoken text → screen. The highlight follows words, inline equations, display equations and code lines. The paper player reads sentence by sentence, equation by equation and line by line, with prefetch for neural voices.
+- **Notes:**
+  - a new `userNotes` table (Dexie v2);
+  - notes from text selection or the per-block 📝 button (equation and code quotes kept), labels, a whole-paper summary, autosave, filter, jump;
+  - **🧑‍🏫 Explain** with the user's AI provider (works with local models).
+- **Export** (`export.ts`): notes.md, paper.md (notes as call-outs), a printable paper.html (MathML, offline), flashcards.csv, reference.bib, notes.json, or everything in one .zip.
+
+### Fixes made along the way
+
+- Code blocks lost their line breaks in the shared text clean-up, and Markdown code lost its language. Both fixed, so books benefit too.
+- The selection "📝 Note" button could sit under the top bar; it now flips below the selection.
+- The notes drawer was rendered twice on wide screens.
+- On phones, wide equations and code stretched the page. Now only the equation or code block scrolls sideways.
+- Note cards picked up the handwriting font because of a class-name clash.
+
+### Verification
+
+- **Unit tests:** 87, including 42 new Paper Mode tests.
+  - LaTeX: metadata, numbering and refs, code and pseudocode, citations, lists, tables, theorems, bibliography, inline clean-up, macros, `\input`.
+  - tar.gz/gzip/zip; 16 equation-speech cases; code speech; the speech-to-screen map.
+  - Markdown, arXiv HTML and PDF equation detection; every export format.
+- **Browser checks:** 23 (10 new for Paper Mode).
+  - KaTeX and highlighted code render.
+  - The highlight follows display equations, inline equations and code lines.
+  - Selection notes and equation notes persist after a reload.
+  - AI explain works with a mocked local model.
+  - The export .zip contains all six files with the right content.
+  - Real uploads work: `.tar.gz` LaTeX source, Markdown, and a Chromium-printed PDF (the equation and the indented code were both detected).
+  - The phone layout has no sideways scroll.
+
+### Limits
+
+- PDFs can't give back the original LaTeX. Their equations are read from Unicode symbols and may be imperfect, so the app tells the reader to use the LaTeX source when possible.
+- Figures and images are not shown (only their captions).
+- JSON backups can be exported but not imported yet.
+- AI explanations need an AI model set up; the free dictionary mode can't explain.
+
+---
+
 ## 2026-12-14
 
 **Branch:** `claude/keen-brahmagupta-1zm667` (default branch).

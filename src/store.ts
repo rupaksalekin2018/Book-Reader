@@ -48,6 +48,10 @@ export interface Settings {
   provider: ProviderConfig;
   /** Remembered per-provider configs so switching back keeps keys/models. */
   providerConfigs: Record<string, ProviderConfig>;
+  /** Paper Mode: how equations and code are read aloud, and the paper's text size. */
+  paperMath: 'spoken' | 'brief' | 'skip';
+  paperCode: 'natural' | 'verbatim' | 'brief' | 'skip';
+  paperFontSize: number;
   timerWork: number;
   timerBreak: number;
 }
@@ -78,6 +82,9 @@ export const DEFAULT_SETTINGS: Settings = {
   ocrLang: 'eng',
   provider: { kind: 'dictionary' },
   providerConfigs: {},
+  paperMath: 'spoken',
+  paperCode: 'natural',
+  paperFontSize: 20,
   timerWork: 25,
   timerBreak: 5,
 };

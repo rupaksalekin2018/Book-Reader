@@ -16,6 +16,7 @@ The idea comes from the "read a book with a teacher" style of video, where someo
 | 🖍️ **Word-by-word highlighting** | Big, calm text (24–72 px). A marker follows the voice, and an animated pen points under the current word. Click any word to start reading from there. |
 | ✍️ **Teacher in the margin** | Hard words get a hand-drawn underline, circle or box, plus a handwritten note with meaning, pronunciation ("KUH-berd") and a tiny picture (emoji). |
 | 🖍️ **Read & mark** | Tap **🖍️ Mark only** to have it read straight through without stopping. Each sentence gets a colored highlighter (yellow, green, pink, blue, orange) as the voice reads it. Hard words still get underlined or circled, and margin notes are written silently. |
+| 🔬 **Paper Mode** | For scientific papers: equations rendered properly and read aloud as spoken maths, code shown with colors and read line by line, notes on any passage, equation or code, AI explanations, and export of everything (Markdown, printable PDF, flashcards, BibTeX, JSON, or one .zip). [Details below](#-paper-mode-scientific-papers). |
 | 🗣️ **Explains out loud** | After a sentence, the teacher pauses, says the explanation (optionally in a second voice), then keeps reading. |
 | 🔗 **Connects ideas** | Arrows link related words and phrases ("cyclone cellar" → "cyclone"). Key ideas are boxed. Everything collects in a **concept board** you can export as Markdown notes or CSV flashcards. |
 | 🧠 **ADHD-friendly** | Focus mode (dims all but the current paragraph or sentence), Lexend / Atkinson Hyperlegible fonts, paper, night and high-contrast themes, a Pomodoro focus timer, short recap questions between sections, and keyboard control. |
@@ -97,6 +98,57 @@ Settings → AI teacher → Local or OpenAI-compatible → Ollama.
 | `P` | Pauses: natural → short → zero |
 
 The **🖍️ Mark only** button in the control bar switches between the teacher who stops to explain and *Read & mark* (continuous reading with colored highlighter, underlines and silent notes).
+
+## 🔬 Paper Mode (scientific papers)
+
+On the library page, choose **🔬 Study a scientific paper → 📄 Open a paper**, or **∑ Try a sample paper**. Any book in your library can also be opened in Paper Mode with its 🔬 button.
+
+### What it reads, and how well
+
+| You give it | Equations | Code |
+|---|---|---|
+| **LaTeX source**: `.tex`, or arXiv's **"TeX Source"** download (`.tar.gz`, single gzipped `.tex`, `.zip`, multi-file with `\input`) | ✅ exact | ✅ exact, with language |
+| **arXiv HTML page** saved as `.html` (the LaTeX is stored inside each equation) | ✅ exact | ✅ |
+| **Markdown** with `$…$` / `$$…$$` maths and ``` code fences | ✅ exact | ✅ |
+| **PDF** | ⚠️ best effort: lines that are mostly maths symbols, or end with "(n)", become equations | ⚠️ lines in a monospace font become code, with indentation |
+| DOCX, EPUB, TXT… | as normal text | as normal text |
+
+From LaTeX the app understands:
+- sections, numbered equations, `\ref`/`\eqref` and citations;
+- `\newcommand`/`\DeclareMathOperator` macros;
+- `align`, `cases` and matrices;
+- `lstlisting`/`minted`/`verbatim` code, and `algorithmic` pseudocode;
+- tables, theorems, lists, figure captions, accents and the bibliography.
+
+### Reading aloud
+- **Equations become spoken maths**, like a teacher reading the board:
+  - `\theta_{t+1} = \theta_t - \eta \nabla L(\theta_t)` → "theta sub t plus 1 equals theta sub t minus eta the gradient of L of theta sub t";
+  - `\sum_{i=1}^{n}` → "the sum from i equals 1 to n of";
+  - `(a+b)^2` → "the quantity a plus b, squared";
+  - matrices → "the 2 by 2 matrix with rows: a, b; c, d".
+
+  The highlight follows the voice through words, inline equations and whole display equations. The 🔈 button under an equation shows exactly how it will be read.
+- **Code is read line by line** with the current line highlighted. Settings, in the control bar:
+  - *Read code naturally* (default): "define gradient descent of X, y, learning rate equals 0.1";
+  - *Read every symbol*: "open paren";
+  - *Summarise code*;
+  - *Skip code*.
+- **Equations**, in the control bar: *Read equations*, *Just say "equation"*, or *Skip equations*.
+- Uses the same voices, speed and pause settings as the book reader. Citations are silent.
+
+### Notes, AI help and export
+- **Select any text → 📝 Note.** Every block also has a 📝 button; equation and code notes keep the equation (rendered) or the code as the quote. Notes can be labelled 💡 Idea, ❓ Question, ⭐ Important or ✅ To do, and there's a whole-paper summary box. Notes are saved in your browser as you type.
+- **🧑‍🏫 Explain** on any equation, code block, paragraph or selection asks your chosen AI model (Settings → AI teacher, including local models like Ollama) for: plain words, each symbol or step, and why it matters. The explanation is kept under the block and in your notes, and 🔊 reads it aloud.
+- **⬇️ Export** gives you:
+  - **My notes (Markdown):** grouped by section, with all equations;
+  - **Whole paper + notes (Markdown):** LaTeX maths, code fences, notes as call-outs;
+  - **Printable page (HTML):** equations as MathML, works offline, then *Save as PDF*;
+  - **Flashcards (CSV):** for Anki or Quizlet;
+  - **Reference (BibTeX)**;
+  - **Backup (JSON)**;
+  - or **📦 Export everything (.zip)** with all of these.
+
+**Keyboard in Paper Mode:** `Space` play/pause, `←` `→` previous/next sentence, equation or code line.
 
 ## Choosing the AI teacher
 
@@ -307,4 +359,5 @@ What was built, decided and tested in each work session: [docs/SESSION_LOG.md](d
 - Exact word timings from Kokoro-FastAPI's captioned speech endpoint
 - Optional accounts to sync your library, progress and notes across devices
 - "Ask the teacher" chat about the current paragraph
+- Paper Mode: figures from LaTeX sources and PDFs, and importing a JSON backup
 - Spaced-repetition review of saved words

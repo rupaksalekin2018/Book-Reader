@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import JSZip from 'jszip';
+import { paperChecks } from './paper.mjs';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -97,7 +98,7 @@ async function activeWords(page, ms) {
 
 async function upload(page, file) {
   await page.goto(BASE);
-  await page.locator('input[type=file]').setInputFiles(path.join(out, file));
+  await page.locator('input[type=file]:not([data-testid])').setInputFiles(path.join(out, file));
   await page.waitForURL(/#\/read\//, { timeout: 30000 });
   await page.waitForSelector('[data-block]');
 }
@@ -269,6 +270,8 @@ try {
     assert(seen.size >= 3, 'highlight did not move with server audio');
     await v.close();
   });
+
+  await paperChecks({ browser, BASE, out, here, check, assert, FAST });
 
   if (process.env.E2E_KOKORO) {
     // Downloads the ~90 MB Kokoro model from huggingface.co, so it's opt-in: E2E_KOKORO=1 npm run e2e

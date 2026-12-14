@@ -28,10 +28,27 @@ export interface BookNotesRecord {
   notes: TeacherNotes;
 }
 
+/** A note the reader wrote (or an AI explanation they kept), attached to a block of a book/paper. */
+export interface UserNote {
+  id?: number;
+  bookId: string;
+  /** Block index; -1 = note about the whole paper (summary). */
+  block: number;
+  kind: 'note' | 'ai';
+  /** Selected text, or the equation / code the note is about. */
+  quote?: string;
+  quoteKind?: 'text' | 'math' | 'code';
+  text: string;
+  label?: 'idea' | 'question' | 'important' | 'todo';
+  createdAt: number;
+  updatedAt: number;
+}
+
 class ReadWithMeDB extends Dexie {
   books!: Table<BookRecord, string>;
   notesCache!: Table<NotesCacheRecord, string>;
   bookNotes!: Table<BookNotesRecord, [string, number]>;
+  userNotes!: Table<UserNote, number>;
 
   constructor() {
     super('read-with-me');
@@ -39,6 +56,9 @@ class ReadWithMeDB extends Dexie {
       books: 'id, openedAt',
       notesCache: 'key, createdAt',
       bookNotes: '[bookId+block], bookId',
+    });
+    this.version(2).stores({
+      userNotes: '++id, bookId, [bookId+block]',
     });
   }
 }

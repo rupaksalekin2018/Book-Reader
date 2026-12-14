@@ -36,7 +36,7 @@ export function parseMarkdown(src: string, title: string): BookDoc {
           b.add({ type: 'quote', text: plain((t as Tokens.Blockquote).tokens, (t as Tokens.Blockquote).text) });
           break;
         case 'code':
-          b.add({ type: 'code', text: (t as Tokens.Code).text });
+          b.add({ type: 'code', text: (t as Tokens.Code).text, lang: (t as Tokens.Code).lang?.trim().split(/\s/)[0] || undefined });
           break;
         case 'table': {
           const tb = t as Tokens.Table;

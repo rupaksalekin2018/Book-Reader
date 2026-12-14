@@ -1,5 +1,6 @@
 import type { Block, BookDoc, Chapter } from '../model/book';
 import type { Progress } from './common';
+import { MATH_CHAR_RE } from '../paper/mathSpeech';
 import { ocrImage } from './ocr';
 
 interface Line {
@@ -8,6 +9,22 @@ interface Line {
   y: number;
   h: number;
   w: number;
+  /** Set in a monospace font (code). */
+  mono?: boolean;
+}
+
+const MONO_FONT = /mono|courier|consol|menlo|typewriter|cmtt|inconsolata|sourcecode|firacode|lmtt|nimbusmon/i;
+
+/** Is this line a displayed equation? Returns its "(n)" number if it has one. */
+export function mathLine(text: string): { math: boolean; body: string; number?: string } {
+  const m = text.match(/^(.*?\S)\s*\((\d+[a-z]?)\)$/);
+  const body = m ? m[1] : text;
+  const chars = body.replace(/\s/g, '');
+  if (chars.length < 3 || body.length > 160) return { math: false, body };
+  const symbols = (body.match(new RegExp(MATH_CHAR_RE.source, 'gu')) ?? []).length + (body.match(/[=+−×/^_|<>]/g) ?? []).length;
+  const words = (body.match(/\b[a-zA-Z]{4,}\b/g) ?? []).length;
+  const math = (!!m && /[=≤≥<>≈∝]/.test(body) && words <= 4) || (symbols / chars.length > 0.18 && words <= 3 && /[=≤≥<>≈∝∑∫]/.test(body));
+  return { math, body, number: m?.[2] };
 }
 
 let pdfjsPromise: Promise<typeof import('pdfjs-dist')> | null = null;
@@ -29,7 +46,8 @@ const median = (xs: number[]) => {
   return s[Math.floor(s.length / 2)];
 };
 
-function itemsToLines(items: { str: string; transform: number[]; height: number; width: number; hasEOL?: boolean }[]): Line[] {
+function itemsToLines(items: { str: string; transform: number[]; height: number; width: number; hasEOL?: boolean; fontName?: string }[], styles: Record<string, { fontFamily?: string }> = {}): Line[] {
+  const isMono = (f?: string) => !!f && (styles[f]?.fontFamily === 'monospace' || MONO_FONT.test(f) || MONO_FONT.test(styles[f]?.fontFamily ?? ''));
   const lines: Line[] = [];
   let cur: Line | null = null;
   for (const it of items) {
@@ -38,11 +56,12 @@ function itemsToLines(items: { str: string; transform: number[]; height: number;
     const h = Math.abs(it.height || it.transform[3] || 10);
     if (!cur || Math.abs(cur.y - y) > Math.max(cur.h, h) * 0.5) {
       if (cur && cur.text.trim()) lines.push(cur);
-      cur = { text: it.str, x, y, h, w: it.width };
+      cur = { text: it.str, x, y, h, w: it.width, mono: it.str.trim() ? isMono(it.fontName) : undefined };
     } else {
       const gap = x - (cur.x + cur.w);
       const needsSpace = gap > h * 0.15 && !cur.text.endsWith(' ') && !it.str.startsWith(' ');
       cur.text += (needsSpace ? ' ' : '') + it.str;
+      if (it.str.trim()) cur.mono = (cur.mono ?? true) && isMono(it.fontName);
       cur.w = Math.max(cur.w, x + it.width - cur.x);
       cur.h = Math.max(cur.h, h);
     }
@@ -57,7 +76,7 @@ function itemsToLines(items: { str: string; transform: number[]; height: number;
 
 const norm = (s: string) => s.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
 
-export async function parsePdf(data: ArrayBuffer, title: string, progress?: Progress, ocrLang = 'eng'): Promise<BookDoc> {
+export async function parsePdf(data: ArrayBuffer, title: string, progress?: Progress, ocrLang = 'eng', opts: { paper?: boolean } = {}): Promise<BookDoc> {
   const pdfjs = await loadPdfjs();
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
   const meta = await pdf.getMetadata().catch(() => null);
@@ -68,7 +87,10 @@ export async function parsePdf(data: ArrayBuffer, title: string, progress?: Prog
     progress?.(`Reading page ${p} of ${pdf.numPages}`, p / pdf.numPages);
     const page = await pdf.getPage(p);
     const tc = await page.getTextContent();
-    let lines = itemsToLines(tc.items.filter((i): i is typeof i & { str: string; transform: number[]; height: number; width: number } => 'str' in i));
+    let lines = itemsToLines(
+      tc.items.filter((i): i is typeof i & { str: string; transform: number[]; height: number; width: number; fontName: string } => 'str' in i),
+      tc.styles as Record<string, { fontFamily?: string }>,
+    );
     const chars = lines.reduce((n, l) => n + l.text.length, 0);
     if (chars < 20 && typeof document !== 'undefined') {
       // Scanned page: render it and run OCR.
@@ -113,7 +135,15 @@ export async function parsePdf(data: ArrayBuffer, title: string, progress?: Prog
   const bodyH = median(allLines.map((l) => l.h)) || 10;
   const blocks: Block[] = [];
   let para = '';
+  let code: string[] = [];
+  let codeMinX = Infinity;
+  const flushCode = () => {
+    if (code.length) blocks.push({ type: 'code', text: code.join('\n').replace(/\s+$/, '') });
+    code = [];
+    codeMinX = Infinity;
+  };
   const flush = () => {
+    flushCode();
     if (para.trim()) blocks.push({ type: 'paragraph', text: para.trim() });
     para = '';
   };
@@ -140,6 +170,26 @@ export async function parsePdf(data: ArrayBuffer, title: string, progress?: Prog
         if (prev?.type === 'heading' && i > 0 && lines[i - 1].h > bodyH * 1.3) prev.text += ' ' + l.text;
         else blocks.push({ type: 'heading', level: l.h > bodyH * 1.8 ? 1 : 2, text: l.text });
         return;
+      }
+      if (opts.paper) {
+        if (l.mono) {
+          if (para.trim()) {
+            blocks.push({ type: 'paragraph', text: para.trim() });
+            para = '';
+          }
+          // Keep indentation: estimate leading spaces from the x offset.
+          codeMinX = Math.min(codeMinX, l.x);
+          const indent = Math.max(0, Math.round((l.x - codeMinX) / (l.h * 0.6)));
+          code.push(' '.repeat(indent) + l.text);
+          return;
+        }
+        flushCode();
+        const eq = mathLine(l.text);
+        if (eq.math) {
+          flush();
+          blocks.push({ type: 'math', format: 'text', text: eq.body, number: eq.number });
+          return;
+        }
       }
       if (i > 0) {
         const prev = lines[i - 1];

@@ -39,8 +39,9 @@ export class ChapterBuilder {
   constructor(private headingSplitLevel = 2) {}
 
   add(block: Block) {
-    const text = cleanText(block.text);
-    if (!text) return;
+    // Code keeps its line breaks and indentation.
+    const text = block.type === 'code' ? block.text.replace(/\s+$/, '').replace(/^\n+/, '') : cleanText(block.text);
+    if (!text.trim()) return;
     const b = { ...block, text };
     if (b.type === 'heading' && (b.level ?? 1) <= this.headingSplitLevel) {
       if (!this.cur || this.cur.blocks.some((x) => x.type !== 'heading')) {
@@ -67,8 +68,8 @@ export function normalizeDoc(doc: BookDoc): BookDoc {
   for (const ch of doc.chapters) {
     const blocks: Block[] = [];
     for (const b of ch.blocks) {
-      const text = cleanText(b.text);
-      if (!text) continue;
+      const text = b.type === 'code' ? b.text.replace(/\s+$/, '') : cleanText(b.text);
+      if (!text.trim()) continue;
       if (b.type === 'paragraph' || b.type === 'quote' || b.type === 'list') {
         for (const piece of splitLong(text, 900, doc.lang)) blocks.push({ ...b, text: piece });
       } else blocks.push({ ...b, text });

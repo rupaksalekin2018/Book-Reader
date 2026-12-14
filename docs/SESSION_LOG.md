@@ -4,6 +4,41 @@ A running record of work sessions on Read With Me: what was asked, what was buil
 
 ---
 
+## 2026-12-14
+
+**Branch:** `claude/keen-brahmagupta-1zm667` (default branch).
+**Commits today:** `d8cb6be` (and this log update)
+
+### 1. Self-host the Kokoro model
+
+**Request:** download the model files and deploy everything so it can be used. The user made the repository public during the session.
+
+- `npm run models` (`scripts/fetch-models.mjs`) downloads Kokoro-82M from Hugging Face into `public/models/`:
+  - Pinned to revision `1939ad2a`.
+  - CPU model `model_quantized.onnx` (92 MB), GPU model `model.onnx` (326 MB), config and tokenizer.
+  - 13 voices, copied from the `kokoro-js` package.
+  - Skips files already present; retries on failure.
+- The voice worker now prefers the site's own copy and falls back to Hugging Face only for missing files. kokoro-js's fixed voice URLs are redirected to the local copy.
+- ONNX Runtime's loader (`.mjs`) and WASM are bundled into the build. Previously the loader came from jsDelivr.
+- `public/coi-sw.js`: a service worker that adds the cross-origin isolation headers on hosts that can't send them (GitHub Pages), so the voice can use every CPU core. The page reloads once on the first visit.
+
+### 2. Deploy
+
+- GitHub's Pages settings API is blocked from this session, so Pages can't be switched on from here.
+- `deploy-pages.yml` now:
+  - deploys on pushes to the default branch and `main`, or when run by hand;
+  - runs the tests;
+  - downloads the model, cached between runs;
+  - builds and publishes about 440 MB.
+- Target URL: https://rupaksalekin2018.github.io/Book-Reader/
+
+**Verification:**
+- 38 unit tests.
+- 13 Playwright checks. The real Kokoro check now blocks Hugging Face and jsDelivr and still plays audio entirely from the site.
+- Simulated GitHub Pages (plain HTTPS static server, no special headers, `/Book-Reader/` sub-path): the service worker made the page cross-origin isolated, and Kokoro played 3 clips with zero outside requests.
+
+---
+
 ## 2026-11-09
 
 **Branch:** `claude/keen-brahmagupta-1zm667`. This is the only branch and the GitHub default.

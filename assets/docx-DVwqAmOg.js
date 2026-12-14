@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./lib-mJW7EgYB.js","./rolldown-runtime-BCiCTKAo.js","./jszip.min-CIiua8fH.js"])))=>i.map(i=>d[i]);
+import{o as e}from"./rolldown-runtime-BCiCTKAo.js";import{g as t,m as n}from"./index-DcPxzpZY.js";async function r(r,i){let a=await n(()=>import(`./lib-mJW7EgYB.js`).then(t=>e(t.default,1)),__vite__mapDeps([0,1,2]),import.meta.url),o=globalThis.Buffer,s={arrayBuffer:r,...o?{buffer:o.from(r)}:{}},{value:c}=await a.convertToHtml(s);return{...t(`<html><body>${c}</body></html>`,i),title:i}}export{r as parseDocx};

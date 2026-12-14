@@ -1,4 +1,6 @@
 import katex from 'katex';
+// Chemistry: \ce{H2O}, \ce{2H2 + O2 -> 2H2O}, \pu{...}
+import 'katex/contrib/mhchem';
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
 import c from 'highlight.js/lib/languages/c';

@@ -111,8 +111,8 @@ describe('reading equations aloud', () => {
     ['\\frac{1}{2}', 'one half'],
     ['\\sqrt{x}', 'the square root of x'],
     ['\\sum_{i=1}^{n} x_i', 'the sum from i equals 1 to n of x sub i'],
-    ['\\int_0^\\infty f(x)\\,dx', 'the integral from 0 to infinity of f of x d x'],
-    ['\\lim_{x \\to 0} f(x)', 'the limit as x to 0 of f of x'],
+    ['\\int_0^\\infty f(x)\\,dx', 'the integral from 0 to infinity of f of x, d x'],
+    ['\\lim_{x \\to 0} f(x)', 'the limit as x approaches 0 of f of x'],
     ['\\theta \\in \\R^d', 'theta in R d'],
     ['\\theta^\\star = \\argmin_{\\theta} \\loss(\\theta)', 'theta star equals the arg min over theta of script L of theta'],
     ['\\hat{y} = W^\\top x', 'y hat equals W transpose x'],
@@ -168,7 +168,7 @@ describe('speech map: what is highlighted while reading', () => {
   });
   it('reads a display equation with its number, and code line by line', () => {
     const eq = blocks.find((x) => x.type === 'math' && x.number === '2')!;
-    expect(blockUtterances(eq, opts)[0].text).toBe('Equation 2: theta sub t plus 1 equals theta sub t minus eta the gradient of script L of theta sub t.');
+    expect(blockUtterances(eq, opts)[0].text).toBe('Equation 2: theta sub t plus 1 equals theta sub t minus eta times the gradient of script L of theta sub t.');
     const code = blocks.find((x) => x.lang === 'python')!;
     const lines = blockUtterances(code, opts);
     expect(lines[0].text).toBe('import numpy as numpy');
@@ -178,7 +178,7 @@ describe('speech map: what is highlighted while reading', () => {
   });
   it('reads pseudocode maths properly', () => {
     const algo = blocks.find((x) => x.lang === 'pseudocode')!;
-    expect(blockUtterances(algo, opts).map((u) => u.text)).toContain('theta gets theta minus eta the gradient of script L of theta');
+    expect(blockUtterances(algo, opts).map((u) => u.text)).toContain('theta gets theta minus eta times the gradient of script L of theta');
   });
 });
 

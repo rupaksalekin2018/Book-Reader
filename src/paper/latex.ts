@@ -9,6 +9,13 @@
  * (shown as [1, 2], silent when read aloud). See paper/parts.ts.
  */
 import type { Block, BookDoc, Chapter, PaperMeta } from '../model/book';
+import { siunitx } from './mathSpeech';
+
+const SUPER: Record<string, string> = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+const toSuper = (s: string) => [...s].map((c) => SUPER[c] ?? c).join('');
+/** siunitx → readable text: 1.2e-3 → "1.2×10⁻³", m/s^2 → "m/s²". */
+const siNum = (v: string) => v.trim().replace(/^([+-]?[\d.]+)[eE]([+-]?\d+)$/, (_m, a: string, e: string) => `${a}×10${toSuper(e.replace('+', ''))}`);
+const siUnit = (u: string) => siunitx(u).replace(/\^\{?(-?\d+)\}?/g, (_m, e: string) => toSuper(e));
 
 export type TexFiles = Record<string, string>;
 
@@ -179,6 +186,14 @@ export function cleanInline(text: string, ctx: Ctx): string {
   s = s.replace(/\$([^$]+)\$/g, (_, m: string) => `\u0002${maths.push(m.replace(/\\label\{[^}]*\}/g, '').trim()) - 1}\u0003`);
 
   s = s.replace(/\\verb(.)([\s\S]*?)\1/g, (_, __, v) => v);
+  // siunitx and chemistry in running text
+  s = replaceCommand(s, '(?:SI|qty)', (args) => {
+    const [v, u] = args.split('\u0001');
+    return `${siNum(v)} ${siUnit(u ?? '')}`;
+  }, 2);
+  s = replaceCommand(s, '(?:si|unit)', (u) => siUnit(u));
+  s = replaceCommand(s, 'num', (v) => siNum(v));
+  s = replaceCommand(s, '(?:ce|pu)', (f) => `\u0002${maths.push(`\\ce{${f}}`) - 1}\u0003`);
   s = replaceCommand(s, '(?:cite|citep|citet|citealp|citealt|citeauthor|citeyear|parencite|textcite|autocite)', (keys) => {
     const nums = keys
       .split(',')

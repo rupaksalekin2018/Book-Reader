@@ -4,6 +4,45 @@ A running record of work sessions on Read With Me: what was asked, what was buil
 
 ---
 
+## 2026-12-14 (continued): Natural science and maths reading
+
+**Request:** Paper Mode missed scientific notation and didn't sound natural for science and mathematical language.
+
+**Audit first.** I fed 50 typical equations and sentences through the reader. Problems found:
+- "10 to the 23th" (grammar mistake), and `6.02e23` and `1.6×10⁻¹⁹` read literally;
+- units spelled letter by letter ("m o l inverse") or garbled ("25 to the composed with C");
+- "d y over d x" instead of a derivative;
+- silent absolute values and inner products;
+- "script N of mu, sigma squared" for a normal distribution;
+- "sin", "tanh", "Var" read as written;
+- "Fig. 3, Eq. 2", "i.e." and "e.g." read literally, with "Eq. 2" splitting the sentence.
+
+**What changed:**
+- `src/paper/units.ts` (new): unit expressions → words, with SI prefixes, "per", powers, plurals, "kelvin" and "degrees Celsius".
+- `src/paper/sciText.ts` (new): reading for normal sentences:
+  - scientific notation in all common forms, numbers with units, ranges "10–20" → "10 to 20", "±", comparisons;
+  - paper abbreviations; measurements used as adjectives stay singular.
+  - Spoken replacements are separate highlightable parts, so the screen text is unchanged.
+- `src/paper/mathSpeech.ts` (rewritten):
+  - derivatives (ordinary, partial, higher order, operator form), ∇ forms (gradient with respect to, Laplacian, divergence, curl);
+  - normal and uniform distributions, big O, |…|, norms with p and squared, ⟨u, v⟩, sets with "such that", intervals, "f maps X to Y", "approaches" in limits;
+  - function names as words; vectors and matrices from bold letters;
+  - fraction phrasing by complexity ("three quarters", "all over", "over the quantity");
+  - "the quantity" for products of sums, implied "times", "negative 5", "superscript (t)", "x max";
+  - exponents: ordinals and "to the minus …";
+  - units after numbers inside maths; siunitx (`\SI`, `\si`, `\num`, `\qty`); chemistry (`\ce` with KaTeX mhchem);
+  - text arguments kept verbatim, so "m s⁻¹" isn't read as "ms".
+- In prose, inline maths no longer repeats the word just said ("The gradient of L"), and short phrases drop "is" ("eta greater than 0").
+- Sentence splitting no longer breaks at initials ("A. Cauchy") or at "Eq."/"Sec."/"et al.". This helps the book reader too.
+- LaTeX `\SI{…}{…}`, `\num{…}` and `\ce{…}` in running text are kept instead of losing their units.
+
+**Verification:**
+- 159 unit tests, including a new `tests/science.test.ts` with 72 cases: units, notation, natural phrasing, prose, siunitx and chemistry, and mhchem rendering.
+- 23 browser checks pass.
+- A 31-second Kokoro recording of the new reading was generated and shared with the user.
+
+---
+
 ## 2026-12-14 (continued): Paper Mode
 
 **Request:** a separate feature for reading scientific papers, with proper reading of equations and code, plus taking notes and exporting everything.

@@ -50,7 +50,9 @@ function mergeJoined(text: string, words: WordToken[]): WordToken[] {
   return merged;
 }
 
-const ABBREV = /\b(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|Prof|vs|etc|e\.g|i\.e|Fig|No)\.$/i;
+const ABBREV = /\b(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|Prof|vs|etc|e\.g|i\.e|Fig|Figs|Eq|Eqs|Sec|Tab|Ref|Refs|cf|al|approx|resp|No)\.$/i;
+/** An initial like the "A." in "A. Cauchy" (not a sentence end). */
+const INITIAL = /(^|[\s([])\p{Lu}\.$/u;
 
 /** Sentence spans with char offsets. */
 export function segmentSentences(text: string, lang = 'en'): SentenceSpan[] {
@@ -68,7 +70,8 @@ export function segmentSentences(text: string, lang = 'en'): SentenceSpan[] {
   const merged: SentenceSpan[] = [];
   for (const s of spans) {
     const prev = merged[merged.length - 1];
-    if (prev && ABBREV.test(text.slice(prev.start, prev.end).trimEnd())) prev.end = s.end;
+    const before = prev ? text.slice(prev.start, prev.end).trimEnd() : '';
+    if (prev && (ABBREV.test(before) || INITIAL.test(before))) prev.end = s.end;
     else merged.push({ ...s });
   }
   spans = merged.filter((s) => text.slice(s.start, s.end).trim().length > 0);

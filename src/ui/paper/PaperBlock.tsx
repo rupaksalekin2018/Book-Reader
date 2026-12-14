@@ -52,6 +52,12 @@ function Prose({ block, macros, target }: { block: FlatBlock; macros?: Record<st
         }
         if (p.kind === 'cite') return <sup key={i} className="cite">[{p.nums.replace(/,/g, ', ')}]</sup>;
         if (p.kind === 'umath') return <span key={i} className={`imath umath${target?.kind === 'part' && target.part === i ? ' on' : ''}`}>{p.text}</span>;
+        if (p.kind === 'say')
+          return (
+            <span key={i} className={`pw${target?.kind === 'part' && target.part === i ? ' on' : ''}`} title={`Read as: ${p.spoken}`}>
+              {p.text}
+            </span>
+          );
         const ws = words[i];
         const nodes: React.ReactNode[] = [];
         let pos = 0;

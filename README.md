@@ -128,6 +128,20 @@ From LaTeX the app understands:
   - matrices → "the 2 by 2 matrix with rows: a, b; c, d".
 
   The highlight follows the voice through words, inline equations and whole display equations. The 🔈 button under an equation shows exactly how it will be read.
+- **Science language reads like a scientist would say it**, in equations and in normal sentences:
+  - *Scientific notation:* `6.022 \times 10^{23}`, `6.02e23` and `1.6×10⁻¹⁹` → "6.02 times 10 to the 23rd", "1.6 times 10 to the minus 19".
+  - *Units:* `9.81\,\mathrm{m/s^2}`, "37 °C", "1.5 mg/kg", siunitx `\SI{0.3}{\milli\second}` → "9.81 meters per second squared", "37 degrees Celsius", "1.5 milligrams per kilogram", "0.3 milliseconds". Measurements used as adjectives stay singular: "a 2 meter rod", "10 to 20 nanometer particles".
+  - *Calculus and analysis:* "the second partial derivative of u with respect to t", "the gradient with respect to theta of L", "the Laplacian of u", "the divergence of E", "the limit as n approaches infinity of…".
+  - *Statistics:* "x is distributed as the normal distribution with mean mu and variance sigma squared", "the variance of X", "the expectation over x of…".
+  - *Structures:* "the absolute value of…", "the squared 2 norm of x", "the inner product of u and v", "the set of x such that…", "x in the closed interval from 0 to 1", "f maps R n to the real numbers", "big O of n log n".
+  - *Natural phrasing:*
+    - "three quarters" and "a plus b, all over c";
+    - "a times the quantity b plus c" and "sine squared of theta";
+    - "e to the minus lambda t", "negative 5" and "theta superscript t";
+    - a spoken "times" where multiplication is implied.
+  - *Chemistry:* `\ce{2H2 + O2 -> 2H2O}` is displayed properly and read "2 H 2 plus O 2 yields 2 H 2 O".
+  - *Paper abbreviations:* "Fig. 3", "Eq. 2", "i.e.", "e.g.", "vs.", "et al.", "±" and "p < 0.05" → "Figure 3", "Equation 2", "that is", "for example", "versus", "plus or minus", "p less than 0.05". These no longer break sentences.
+  - Inline maths fits its sentence: "The gradient $\nabla L$" reads "The gradient of L", and "with $\eta > 0$" reads "with eta greater than 0".
 - **Code is read line by line** with the current line highlighted. Settings, in the control bar:
   - *Read code naturally* (default): "define gradient descent of X, y, learning rate equals 0.1";
   - *Read every symbol*: "open paren";

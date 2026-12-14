@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react';
 import type { FlatBlock } from '../model/book';
 import { segmentWords, type SentenceSpan } from '../text/segment';
+import type { Band } from './marker';
 
 interface Props {
   block: FlatBlock;
@@ -12,25 +13,41 @@ interface Props {
   sentence: SentenceSpan | null;
   /** Char ranges to show as "teacher words" (bold-ish ink colour once revealed). */
   marked: { start: number; end: number }[];
+  /** Coloured highlighter strokes (Read & mark). */
+  bands: Band[];
   lang?: string;
   onWord: (block: number, char: number) => void;
 }
 
 /** One paragraph/heading rendered as clickable word spans with char offsets in data attributes. */
-export const BlockView = memo(function BlockView({ block, activeStart, focusClass, sentence, marked, lang, onWord }: Props) {
+export const BlockView = memo(function BlockView({ block, activeStart, focusClass, sentence, marked, bands, lang, onWord }: Props) {
   const words = useMemo(() => segmentWords(block.text, lang), [block.text, lang]);
   const text = block.text;
+
+  const bandAt = (start: number, end: number) => bands.find((b) => start >= b.start && end <= b.end);
+  const gap = (from: number, to: number) => {
+    const b = bandAt(from, to);
+    return b ? (
+      <span key={`g${from}`} className="mk" style={{ background: b.color }}>
+        {text.slice(from, to)}
+      </span>
+    ) : (
+      text.slice(from, to)
+    );
+  };
 
   const nodes: React.ReactNode[] = [];
   let pos = 0;
   for (const w of words) {
-    if (w.start > pos) nodes.push(text.slice(pos, w.start));
+    if (w.start > pos) nodes.push(gap(pos, w.start));
+    const band = bandAt(w.start, w.end);
     const inSentence = !sentence || (w.start >= sentence.start && w.start < sentence.end);
     const isMarked = marked.some((m) => w.start < m.end && w.end > m.start);
     nodes.push(
       <span
         key={w.start}
-        className={`w${w.start === activeStart ? ' active' : ''}${inSentence ? '' : ' dim-soft'}${isMarked ? ' font-semibold' : ''}`}
+        className={`w${w.start === activeStart ? ' active' : ''}${band ? ' mk' : ''}${inSentence ? '' : ' dim-soft'}${isMarked ? ' font-semibold' : ''}`}
+        style={band && w.start !== activeStart ? { background: band.color } : undefined}
         data-b={block.index}
         data-s={w.start}
         data-e={w.end}
@@ -41,7 +58,7 @@ export const BlockView = memo(function BlockView({ block, activeStart, focusClas
     );
     pos = w.end;
   }
-  if (pos < text.length) nodes.push(text.slice(pos));
+  if (pos < text.length) nodes.push(gap(pos, text.length));
 
   const common = { 'data-block': block.index, className: `relative ${focusClass}` } as const;
   switch (block.type) {

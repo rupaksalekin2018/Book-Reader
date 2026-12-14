@@ -221,6 +221,30 @@ try {
     await m.close();
   });
 
+  await check('Read & mark: reads without stopping, with coloured highlighter and silent notes', async () => {
+    const mk = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+    await mk.addInitScript((st) => localStorage.setItem('read-with-me-settings', st), FAST);
+    const p = await mk.newPage();
+    await p.goto(BASE);
+    await p.getByText('Start the lesson').click();
+    await p.getByTestId('mark-only').click();
+    assert((await p.getByTestId('mark-only').getAttribute('aria-pressed')) === 'true', 'Mark only did not turn on');
+    await p.getByTestId('play').click();
+    let explained = false;
+    const end = Date.now() + 14000;
+    while (Date.now() < end) {
+      if ((await p.locator('[aria-live=polite]').innerText()).includes('🧑‍🏫')) explained = true;
+      await p.waitForTimeout(250);
+    }
+    assert(!explained, 'the teacher stopped to explain');
+    const colours = await p.$$eval('.mk', (els) => [...new Set(els.map((e) => getComputedStyle(e).backgroundColor))].filter((c) => c !== 'rgba(0, 0, 0, 0)'));
+    assert(colours.length >= 2, `expected several highlighter colours, got ${colours.join(' | ')}`);
+    assert((await p.locator('.note').count()) >= 2, 'margin notes did not appear');
+    assert((await p.locator('svg path.draw-line').count()) >= 2, 'no underlines drawn');
+    await p.screenshot({ path: path.join(out, '8-read-and-mark.png') });
+    await mk.close();
+  });
+
   await check('speech server voice (e.g. Kokoro-FastAPI, mocked) is used for reading', async () => {
     const v = await browser.newContext({ viewport: { width: 1360, height: 900 } });
     await v.addInitScript(() =>

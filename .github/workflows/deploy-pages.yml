@@ -1,7 +1,6 @@
-# Publishes the app, together with its own copy of the Kokoro voice model, to GitHub Pages.
-#
-# One-time setup: repository Settings → Pages → Build and deployment → Source: "GitHub Actions".
-# Then every push to the default branch (or main) deploys, or run it by hand from the Actions tab.
+# Publishes the app, with its own copy of the Kokoro voice model, to GitHub Pages
+# (https://rupaksalekin2018.github.io/Book-Reader/) by pushing the built site to the gh-pages branch.
+# Runs on every push to the default branch (or main), or by hand from the Actions tab.
 name: Deploy to GitHub Pages
 
 on:
@@ -10,16 +9,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,24 +27,26 @@ jobs:
       - run: npm ci
       - run: npm test
 
-      # Kokoro-82M from Hugging Face (~420 MB: CPU + GPU versions + voices), cached between runs.
+      # Kokoro-82M CPU model + voices from Hugging Face (~93 MB), cached between runs.
+      # The 326 MB GPU model can't go in git (100 MB file limit); GPU readers fetch it from Hugging Face.
       - uses: actions/cache@v4
         with:
           path: public/models
-          key: kokoro-${{ hashFiles('scripts/fetch-models.mjs') }}
-      - run: npm run models
+          key: kokoro-cpu-${{ hashFiles('scripts/fetch-models.mjs') }}
+      - run: npm run models -- --cpu
 
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
+      - run: |
+          rm -f dist/models/onnx-community/Kokoro-82M-v1.0-ONNX/onnx/model.onnx
+          touch dist/.nojekyll
 
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # A fresh single-commit gh-pages branch each time, so large model files don't pile up in history.
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./dist
+          force_orphan: true
+          user_name: github-actions[bot]
+          user_email: 41898282+github-actions[bot]@users.noreply.github.com
+          commit_message: Deploy Read With Me

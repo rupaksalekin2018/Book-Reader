@@ -115,6 +115,20 @@ body {
   color: var(--marker-ink);
   box-shadow: 0 0 0 0.08em var(--marker);
 }
+/* Highlighter strokes (Read & mark): no rounding between words so a sentence reads as one stroke. */
+.mk {
+  border-radius: 0;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 0.25s;
+}
+.w.mk {
+  border-radius: 0.12em;
+}
+.w.active.mk {
+  text-decoration: underline 0.14em var(--accent);
+  text-underline-offset: 0.2em;
+}
 .dim {
   opacity: 0.28;
   transition: opacity 0.3s;

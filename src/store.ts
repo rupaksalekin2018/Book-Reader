@@ -24,6 +24,8 @@ export interface Settings {
   theme: Theme;
   focus: FocusMode;
   showPen: boolean;
+  /** Coloured highlighter over each sentence as it is read. */
+  marker: boolean;
   rate: number;
   voiceEngine: VoiceEngineKind;
   kokoroVoice: string;
@@ -52,6 +54,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'paper',
   focus: 'paragraph',
   showPen: true,
+  marker: false,
   rate: 0.95,
   voiceEngine: 'browser',
   kokoroVoice: 'af_heart',

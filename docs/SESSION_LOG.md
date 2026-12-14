@@ -7,7 +7,7 @@ A running record of work sessions on Read With Me: what was asked, what was buil
 ## 2026-12-14
 
 **Branch:** `claude/keen-brahmagupta-1zm667` (default branch).
-**Commits today:** `d8cb6be` (and this log update)
+**Commits today:** `d8cb6be`, `1dda90e`, plus the Read & mark and deploy-workflow commit
 
 ### 1. Self-host the Kokoro model
 
@@ -36,6 +36,28 @@ A running record of work sessions on Read With Me: what was asked, what was buil
 - 38 unit tests.
 - 13 Playwright checks. The real Kokoro check now blocks Hugging Face and jsDelivr and still plays audio entirely from the site.
 - Simulated GitHub Pages (plain HTTPS static server, no special headers, `/Book-Reader/` sub-path): the service worker made the page cross-origin isolated, and Kokoro played 3 clips with zero outside requests.
+
+---
+
+### 3. Live on GitHub Pages
+
+- The user asked me to do all the deploy steps. The Pages settings API is blocked here, so I pushed the built site (app + CPU model + voices, 127 MB) to a new `gh-pages` branch. GitHub switched Pages on automatically.
+- GitHub reported the deployment as successful at https://rupaksalekin2018.github.io/Book-Reader/
+- The deploy workflow now does the same on every push. It builds with the CPU model and publishes to `gh-pages` as a fresh single commit (`peaceiris/actions-gh-pages`, `force_orphan`), so model files don't pile up in git history.
+- The GPU model (326 MB) is over git's 100 MB file limit, so GPU readers fetch it from Hugging Face.
+- Not verified: opening the live site from this sandbox. `rupaksalekin2018.github.io` isn't on the environment's allowed hosts; the request to add it was interrupted before it was answered.
+
+### 4. New feature: Read & mark
+
+**Request:** read aloud with colored marks and underlines, without the sentence-by-sentence explaining.
+
+- A **🖍️ Mark only** button in the control bar turns off the teacher's spoken explanations (and recap questions) and turns on a colored highlighter.
+- Each sentence gets its own highlighter color (yellow, green, pink, blue, orange), filled in word by word as it is read. Finished paragraphs stay highlighted.
+- The current word gets a bold underline.
+- Hard words still get pen underlines, circles and boxes. Margin notes, key ideas and links appear silently when the voice reaches them.
+- The highlighter can also be switched on by itself in Settings → Reading.
+- Code: `src/ui/marker.ts` (band logic), `BlockView` (bands across words and spaces), Reader wiring.
+- **Tests:** 41 unit tests, including 3 new marker tests. 13 end-to-end checks, including a new Read & mark check: no explanation bubble in 14 s of reading, at least 2 highlighter colors, margin notes and underlines present.
 
 ---
 

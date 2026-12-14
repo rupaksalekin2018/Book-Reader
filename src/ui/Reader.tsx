@@ -19,6 +19,7 @@ import { RecapQuiz, type RecapItem } from './RecapQuiz';
 import { SessionTimer } from './SessionTimer';
 import { SettingsPanel } from './Settings';
 import { NoteContent, TeacherInk, type InkItem } from './TeacherInk';
+import { markerBands, type Band } from './marker';
 import { FONT_FAMILY } from './useTheme';
 
 function useIsWide() {
@@ -129,7 +130,7 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
       if (n.checkQuestion) recapQueue.current.push({ question: n.checkQuestion, hints: [] });
       const next = blocks[b + 1];
       const chapterEnd = !next || next.chapterIndex !== blocks[b].chapterIndex;
-      if (getSettings().recap && getSettings().mode !== 'read' && recapQueue.current.length && (chapterEnd || recapQueue.current.length >= 3)) {
+      if (getSettings().recap && getSettings().explainAloud && getSettings().mode !== 'read' && recapQueue.current.length && (chapterEnd || recapQueue.current.length >= 3)) {
         const hints = recapHints.current.slice(-4);
         setRecap(recapQueue.current.slice(-3).map((q) => ({ ...q, hints })));
         recapQueue.current = [];
@@ -229,6 +230,9 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
     const items: InkItem[] = [];
     const markedByBlock: Record<number, { start: number; end: number }[]> = {};
     const speakingKey = ps.explaining ? `${cur}:${ps.explaining.kind}:${ps.explaining.index}` : '';
+    // Without spoken explanations, ideas and links appear when the voice reaches them.
+    const silent = !s.explainAloud || s.mode === 'read';
+    const reached = (b: number, start: number) => b < cur || (b === cur && ps.charIndex >= 0 && start <= ps.charIndex);
     for (const b of visible) {
       const n = notes[b.index];
       if (!n || b.index > cur) continue;
@@ -244,15 +248,15 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
       });
       n.keyIdeas.forEach((k, i) => {
         const key = `${b.index}:idea:${i}`;
-        if (!(past || revealed.has(key))) return;
         const r = anchorRange(text, k.anchor) ?? { start: 0, end: Math.min(text.length, segmentWords(text)[2]?.end ?? text.length) };
+        if (!(past || revealed.has(key) || (silent && reached(b.index, r.end)))) return;
         items.push({ key, block: b.index, kind: 'idea', range: r, mark: 'highlight', title: k.text, inMargin, arrow: false, speaking: key === speakingKey });
       });
       n.connections.forEach((c, i) => {
         const key = `${b.index}:conn:${i}`;
-        if (!(past || revealed.has(key))) return;
         const r = findPhrase(text, c.from);
         if (!r) return;
+        if (!(past || revealed.has(key) || (silent && reached(b.index, r.start)))) return;
         let target: InkItem['to'] = null;
         const same = findPhrase(text, c.to);
         if (same && (same.end <= r.start || same.start >= r.end)) target = { block: b.index, ...same };
@@ -266,7 +270,19 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
       });
     }
     return { items, markedByBlock };
-  }, [visible, notes, cur, ps.charIndex, ps.explaining, revealed, from, blocks]);
+  }, [visible, notes, cur, ps.charIndex, ps.explaining, revealed, from, blocks, s.explainAloud, s.mode]);
+
+  // Coloured highlighter strokes for Read & mark.
+  const activeEnd = curWords.find((w) => w.start === activeStart)?.end ?? -1;
+  const bandsByBlock = useMemo(() => {
+    const out: Record<number, Band[]> = {};
+    if (!s.marker) return out;
+    for (const b of visible) {
+      if (b.index > cur) continue;
+      out[b.index] = b.index < cur ? markerBands(b.text, b.index, Infinity, Infinity, lang) : markerBands(b.text, b.index, activeStart, activeEnd, lang);
+    }
+    return out;
+  }, [s.marker, visible, cur, activeStart, activeEnd, lang]);
 
   // Keep the word being read comfortably on screen.
   useLayoutEffect(() => {
@@ -284,6 +300,7 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
   const player = playerRef.current;
   const chapter = blocks[cur]?.chapterIndex ?? 0;
   const explainingText = ps.phase === 'explaining' && ps.explaining ? sayFor(ps.explaining, notes[cur]) : '';
+  const markOnly = s.marker && !s.explainAloud;
   const pct = blocks.length > 1 ? Math.round((cur / (blocks.length - 1)) * 100) : 100;
 
   return (
@@ -337,6 +354,7 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
                     focusClass={s.focus !== 'off' && b.index !== cur ? 'dim' : ''}
                     sentence={b.index === cur ? sentence : null}
                     marked={markedByBlock[b.index] ?? NONE}
+                    bands={bandsByBlock[b.index] ?? NO_BANDS}
                     onWord={onWord}
                   />
                   {!wide && b.index === cur && items.some((it) => it.block === cur) && (
@@ -451,6 +469,16 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
             </button>
           </div>
           <button
+            className="btn btn-ghost px-2 text-sm"
+            onClick={() => (markOnly ? s.update({ explainAloud: true, marker: false }) : s.update({ explainAloud: false, marker: true }))}
+            title="Read & mark: read aloud without stopping, with coloured highlighter and underlines"
+            aria-pressed={markOnly}
+            data-testid="mark-only"
+            style={markOnly ? { background: 'var(--accent-soft)', color: 'var(--accent)' } : undefined}
+          >
+            🖍️<span className="hidden lg:inline"> Mark only</span>
+          </button>
+          <button
             className="btn btn-ghost hidden px-2 text-sm sm:inline-flex"
             onClick={() => {
               const next = s.voiceEngine === 'kokoro' ? 'browser' : 'kokoro';
@@ -470,7 +498,7 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
                 {pct}% · ¶ {cur + 1}/{blocks.length}
               </span>
               <span className="hidden sm:inline">
-                {s.mode === 'read' ? '🎧 just reading' : s.mode === 'language' ? '🗣️ language teacher' : '📘 study teacher'}
+                {markOnly ? '🖍️ read & mark' : s.mode === 'read' ? '🎧 just reading' : s.mode === 'language' ? '🗣️ language teacher' : '📘 study teacher'}
               </span>
             </div>
           </div>
@@ -507,3 +535,4 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
 }
 
 const NONE: { start: number; end: number }[] = [];
+const NO_BANDS: Band[] = [];

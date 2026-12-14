@@ -88,6 +88,9 @@ export function SettingsPanel() {
           <Choice name="Focus" value={s.focus} onChange={(focus) => set({ focus })} options={[['off', 'Off'], ['paragraph', 'Current paragraph'], ['sentence', 'Current sentence']]} />
         </Row>
         <label className="flex items-center gap-2">
+          <input type="checkbox" checked={s.marker} onChange={(e) => set({ marker: e.target.checked })} /> 🖍️ Colored highlighter on each sentence as it is read
+        </label>
+        <label className="flex items-center gap-2">
           <input type="checkbox" checked={s.showPen} onChange={(e) => set({ showPen: e.target.checked })} /> Show the teacher's pen pointing at each word
         </label>
       </Section>
@@ -114,7 +117,7 @@ export function SettingsPanel() {
           <input id="xl" className="field" value={s.explainLang} onChange={(e) => set({ explainLang: e.target.value })} />
         </Row>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={s.explainAloud} onChange={(e) => set({ explainAloud: e.target.checked })} /> Teacher stops and explains out loud
+          <input type="checkbox" checked={s.explainAloud} onChange={(e) => set({ explainAloud: e.target.checked })} /> Teacher stops and explains out loud (turn off for "Read &amp; mark": underlines and notes appear silently)
         </label>
         <Row label={`Thinking pause before explaining: ${(s.pauseMs / 1000).toFixed(1)}s`} htmlFor="pause">
           <input id="pause" type="range" min={0} max={2000} step={100} value={s.pauseMs} onChange={(e) => set({ pauseMs: Number(e.target.value) })} className="w-full" />

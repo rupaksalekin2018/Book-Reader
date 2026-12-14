@@ -15,6 +15,7 @@ The idea comes from the "read a book with a teacher" style of video, where someo
 | 🎙️ **Natural human-like voice** | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), an open-source neural voice, runs **inside your browser** (free, private, works offline after a one-time download). Or use your device's voices, or a speech server (Kokoro-FastAPI, OpenAI TTS…). |
 | 🖍️ **Word-by-word highlighting** | Big, calm text (24–72 px). A marker follows the voice, and an animated pen points under the current word. Click any word to start reading from there. |
 | ✍️ **Teacher in the margin** | Hard words get a hand-drawn underline, circle or box, plus a handwritten note with meaning, pronunciation ("KUH-berd") and a tiny picture (emoji). |
+| 🖍️ **Read & mark** | Tap **🖍️ Mark only** to have it read straight through without stopping. Each sentence gets a colored highlighter (yellow, green, pink, blue, orange) as the voice reads it. Hard words still get underlined or circled, and margin notes are written silently. |
 | 🗣️ **Explains out loud** | After a sentence, the teacher pauses, says the explanation (optionally in a second voice), then keeps reading. |
 | 🔗 **Connects ideas** | Arrows link related words and phrases ("cyclone cellar" → "cyclone"). Key ideas are boxed. Everything collects in a **concept board** you can export as Markdown notes or CSV flashcards. |
 | 🧠 **ADHD-friendly** | Focus mode (dims all but the current paragraph or sentence), Lexend / Atkinson Hyperlegible fonts, paper, night and high-contrast themes, a Pomodoro focus timer, short recap questions between sections, and keyboard control. |
@@ -93,6 +94,8 @@ Settings → AI teacher → Local or OpenAI-compatible → Ollama.
 | `↑` `↓` | Faster / slower |
 | `+` `-` | Bigger / smaller text |
 | `N` | Concept board (what we learned) |
+
+The **🖍️ Mark only** button in the control bar switches between the teacher who stops to explain and *Read & mark* (continuous reading with colored highlighter, underlines and silent notes).
 
 ## Choosing the AI teacher
 
@@ -233,13 +236,17 @@ huggingface-cli download onnx-community/Kokoro-82M-v1.0-ONNX --local-dir ./publi
 
 `npm run build` creates a fully static site in `dist/` (relative paths and hash routing), so it can be hosted anywhere. Run `npm run models` first to include the Kokoro voice model.
 
-### GitHub Pages (set up in this repo)
+### GitHub Pages (live)
 
-1. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions** (one time).
-2. Push to `claude/keen-brahmagupta-1zm667` (the default branch) or `main`, or open **Actions → Deploy to GitHub Pages → Run workflow**.
-3. The site goes live at **https://rupaksalekin2018.github.io/Book-Reader/**.
+**https://rupaksalekin2018.github.io/Book-Reader/**
 
-The workflow (`.github/workflows/deploy-pages.yml`) runs the tests, downloads the Kokoro model (cached between runs), builds, and publishes about 440 MB of app plus model.
+`.github/workflows/deploy-pages.yml` deploys on every push to `claude/keen-brahmagupta-1zm667` (the default branch) or `main`. You can also run it from **Actions → Deploy to GitHub Pages → Run workflow**. It:
+1. runs the tests;
+2. downloads the Kokoro CPU model and voices (cached between runs);
+3. builds the app;
+4. pushes the built site to the `gh-pages` branch as a single fresh commit.
+
+GitHub Pages serves that branch. The 326 MB GPU model is left out because git can't store files over 100 MB; readers with a GPU fetch it from Hugging Face instead.
 
 GitHub Pages can't send custom headers, so `public/coi-sw.js` (a tiny service worker) adds the cross-origin isolation headers in the browser. That lets the natural voice use every CPU core. The page reloads once on the first visit while it installs.
 

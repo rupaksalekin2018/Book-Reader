@@ -5,6 +5,8 @@ export interface SpeakRequest {
   pitch?: number;
   voiceURI?: string;
   lang?: string;
+  /** Pause style: 'natural' keeps all silences; 'short' and 'zero' trim them. */
+  pauses?: 'natural' | 'short' | 'zero';
   /** Called with the char offset (within `text`) of each word as it is spoken. */
   onWord?: (charIndex: number) => void;
 }
@@ -32,8 +34,14 @@ export function estimateWordMs(word: string): number {
   return 130 + syllables * 140;
 }
 
-export function pauseMs(between: string): number {
-  if (/[.!?…]/.test(between)) return 380;
-  if (/[,;:—–]/.test(between)) return 180;
+export function pauseMs(between: string, pauses: SpeakRequest['pauses'] = 'natural'): number {
+  const scale = pauses === 'zero' ? 0 : pauses === 'short' ? 0.4 : 1;
+  if (/[.!?…]/.test(between)) return 380 * scale;
+  if (/[,;:—–]/.test(between)) return 180 * scale;
   return 0;
+}
+
+/** Seconds of silence kept at each end of a generated clip (undefined = keep the whole clip). */
+export function keptSilence(pauses: SpeakRequest['pauses']): number | undefined {
+  return pauses === 'zero' ? 0.05 : pauses === 'short' ? 0.15 : undefined;
 }

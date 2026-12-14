@@ -151,7 +151,7 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
         annotator,
         settings: () => {
           const g = getSettings();
-          return { rate: g.rate, ...voiceIds(g), lang, explainAloud: g.explainAloud && g.mode !== 'read', pauseMs: g.pauseMs };
+          return { rate: g.rate, ...voiceIds(g), lang, explainAloud: g.explainAloud && g.mode !== 'read', pauseMs: g.pauseMs, pauses: g.pauses };
         },
         onState: setPs,
         onNotes: (b, n) => setNotes((prev) => (prev[b] === n ? prev : { ...prev, [b]: n })),
@@ -205,6 +205,7 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
       } else if (e.key === '+' || e.key === '=') g.update({ fontSize: Math.min(72, g.fontSize + 2) });
       else if (e.key === '-') g.update({ fontSize: Math.max(20, g.fontSize - 2) });
       else if (e.key === 'n') setBoard((b) => !b);
+      else if (e.key === 'p') g.update({ pauses: g.pauses === 'natural' ? 'short' : g.pauses === 'short' ? 'zero' : 'natural' });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -482,7 +483,7 @@ function ReaderInner({ rec }: { rec: BookRecord }) {
             className="btn btn-ghost hidden px-2 text-sm sm:inline-flex"
             onClick={() => {
               const next = s.voiceEngine === 'kokoro' ? 'browser' : 'kokoro';
-              if (next === 'kokoro') preloadKokoro();
+              if (next === 'kokoro') preloadKokoro(s.kokoroQuality);
               s.update({ voiceEngine: next });
             }}
             title="Switch between the natural Kokoro voice and your device voice"

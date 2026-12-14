@@ -24,6 +24,8 @@ export interface PlayerSettings {
   explainAloud: boolean;
   /** Short thinking pause before the teacher explains a word (ms). */
   pauseMs: number;
+  /** Silence between sentences and paragraphs: natural, short or zero. */
+  pauses?: 'natural' | 'short' | 'zero';
 }
 
 export interface PlayerDeps {
@@ -159,13 +161,13 @@ export class LessonPlayer {
     const s = this.d.settings();
     const block = this.state.block;
     const next = this.steps[this.stepIdx + 1];
-    if (next?.kind === 'read') prep({ text: this.d.blocks[block].text.slice(next.start, next.end), rate: s.rate, voiceURI: s.voiceURI, lang: s.lang });
-    else if (next?.kind === 'explain') prep({ text: next.say, rate: this.explainRate(s), voiceURI: s.teacherVoiceURI || s.voiceURI, lang: s.lang });
+    if (next?.kind === 'read') prep({ text: this.d.blocks[block].text.slice(next.start, next.end), rate: s.rate, voiceURI: s.voiceURI, lang: s.lang, pauses: s.pauses });
+    else if (next?.kind === 'explain') prep({ text: next.say, rate: this.explainRate(s), voiceURI: s.teacherVoiceURI || s.voiceURI, lang: s.lang, pauses: s.pauses });
     else {
       const nb = this.d.blocks[block + 1];
       if (nb) {
         const first = segmentSentences(nb.text, s.lang)[0];
-        prep({ text: nb.text.slice(first.start, first.end), rate: s.rate, voiceURI: s.voiceURI, lang: s.lang });
+        prep({ text: nb.text.slice(first.start, first.end), rate: s.rate, voiceURI: s.voiceURI, lang: s.lang, pauses: s.pauses });
       }
     }
   }
@@ -189,6 +191,7 @@ export class LessonPlayer {
             rate: s.rate,
             voiceURI: s.voiceURI,
             lang: s.lang,
+            pauses: s.pauses,
             onWord: (ci) => {
               if (!this.stale(t)) this.set({ charIndex: from + ci });
             },
@@ -197,13 +200,14 @@ export class LessonPlayer {
           const r = await speaking;
           if (r === 'cancelled' || this.stale(t)) return;
         } else {
-          if (!(await this.sleep(s.pauseMs, t))) return;
+          const think = s.pauses === 'zero' ? 0 : s.pauses === 'short' ? Math.round(s.pauseMs * 0.3) : s.pauseMs;
+          if (think && !(await this.sleep(think, t))) return;
           this.set({ phase: 'explaining', explaining: st.ref });
-          const speaking = engine.speak({ text: st.say, rate: this.explainRate(s), voiceURI: s.teacherVoiceURI || s.voiceURI, lang: s.lang, pitch: 1.05 });
+          const speaking = engine.speak({ text: st.say, rate: this.explainRate(s), voiceURI: s.teacherVoiceURI || s.voiceURI, lang: s.lang, pitch: 1.05, pauses: s.pauses });
           this.prepareNext();
           const r = await speaking;
           if (r === 'cancelled' || this.stale(t)) return;
-          if (!(await this.sleep(Math.round(s.pauseMs * 0.6), t))) return;
+          if (think && !(await this.sleep(Math.round(think * 0.6), t))) return;
           this.set({ explaining: null });
         }
         this.stepIdx++;
@@ -222,7 +226,8 @@ export class LessonPlayer {
         this.set({ playing: false, phase: 'paused-for-recap' });
         return;
       }
-      if (!(await this.sleep(250, t))) return;
+      const gap = { natural: 250, short: 60, zero: 0 }[this.d.settings().pauses ?? 'natural'];
+      if (gap && !(await this.sleep(gap, t))) return;
     }
     this.set({ playing: false, phase: 'finished', explaining: null });
   }

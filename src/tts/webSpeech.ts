@@ -76,7 +76,7 @@ export class WebSpeechEngine implements SpeechEngine {
         req.onWord?.(words[i].start);
         const next = words[i + 1];
         const between = next ? req.text.slice(words[i].end, next.start) : '';
-        this.estTimer = setTimeout(() => estimate(i + 1), (estimateWordMs(words[i].text) + pauseMs(between)) / req.rate);
+        this.estTimer = setTimeout(() => estimate(i + 1), (estimateWordMs(words[i].text) + pauseMs(between, req.pauses)) / req.rate);
       };
       u.onstart = () => {
         started = true;

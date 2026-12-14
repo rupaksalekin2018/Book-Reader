@@ -288,7 +288,7 @@ function ProviderSection() {
 }
 
 const VOICE_ENGINES: { kind: Settings['voiceEngine']; title: string; text: string }[] = [
-  { kind: 'kokoro', title: '🎙️ Natural voice (Kokoro)', text: 'Human-like open-source voice that runs in your browser. Free and private. One-time download (~90 MB, ~300 MB with a GPU). English.' },
+  { kind: 'kokoro', title: '🎙️ Natural voice (Kokoro)', text: 'Human-like open-source voice that runs in your browser. Free and private. One-time 86 MB download. English.' },
   { kind: 'browser', title: '🔈 Device voice', text: 'Instant, works offline and in every language. Quality depends on your device (Edge "Natural" voices are great).' },
   { kind: 'server', title: '🖥️ Speech server', text: 'Kokoro-FastAPI on your computer (fast, more languages), OpenAI TTS or any OpenAI-compatible speech server.' },
 ];
@@ -319,7 +319,7 @@ function VoiceSection({ voices }: { voices: SpeechSynthesisVoice[] }) {
             key={x.kind}
             onClick={() => {
               set({ voiceEngine: x.kind });
-              if (x.kind === 'kokoro') preloadKokoro();
+              if (x.kind === 'kokoro') preloadKokoro(s.kokoroQuality);
             }}
             aria-pressed={s.voiceEngine === x.kind}
             className="rounded-xl border-2 p-3 text-left transition"
@@ -340,6 +340,20 @@ function VoiceSection({ voices }: { voices: SpeechSynthesisVoice[] }) {
               {status.state === 'loading' ? `⏳ ${status.text}: ${Math.round((status.progress ?? 0) * 100)}%` : status.state === 'ready' ? `✅ ${status.text}` : `⚠️ ${status.text}`}
             </p>
           )}
+          <Row label="Model size" hint="The small model downloads first and works on every computer. Full quality needs a graphics card (WebGPU in Chrome or Edge).">
+            <Choice
+              name="Model size"
+              value={s.kokoroQuality}
+              onChange={(kokoroQuality) => {
+                set({ kokoroQuality });
+                preloadKokoro(kokoroQuality);
+              }}
+              options={[
+                ['small', '⚡ Small: 86 MB, fastest to download'],
+                ['full', '💎 Full quality: 326 MB (GPU)'],
+              ]}
+            />
+          </Row>
           <div className="grid gap-3 sm:grid-cols-2">
             <Row label="Reading voice" htmlFor="kv">
               <select id="kv" className="field" value={s.kokoroVoice} onChange={(e) => set({ kokoroVoice: e.target.value })}>
@@ -413,6 +427,18 @@ function VoiceSection({ voices }: { voices: SpeechSynthesisVoice[] }) {
         </>
       )}
 
+      <Row label="Pauses between sentences" hint={'"Zero" reads continuously: no gap between paragraphs, no thinking pause before explanations, and natural voices skip their silent start and end. Device voices always leave a tiny gap. Shortcut: P.'}>
+        <Choice
+          name="Pauses"
+          value={s.pauses}
+          onChange={(pauses) => set({ pauses })}
+          options={[
+            ['natural', '🌿 Natural'],
+            ['short', '⏩ Short'],
+            ['zero', '⏭️ Zero pause'],
+          ]}
+        />
+      </Row>
       <Row label={`Speed: ${s.rate.toFixed(2)}×`} htmlFor="rate">
         <input id="rate" type="range" min={0.5} max={2} step={0.05} value={s.rate} onChange={(e) => set({ rate: Number(e.target.value) })} className="w-full" />
       </Row>

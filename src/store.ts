@@ -7,6 +7,8 @@ export type FontChoice = 'lexend' | 'atkinson' | 'literata' | 'system';
 export type Theme = 'paper' | 'night' | 'contrast';
 export type FocusMode = 'off' | 'paragraph' | 'sentence';
 export type VoiceEngineKind = 'browser' | 'kokoro' | 'server';
+/** How much silence between sentences and paragraphs. */
+export type PauseStyle = 'natural' | 'short' | 'zero';
 
 export interface SpeechServerConfig {
   preset: string;
@@ -29,6 +31,9 @@ export interface Settings {
   rate: number;
   voiceEngine: VoiceEngineKind;
   kokoroVoice: string;
+  /** small = 86 MB model (downloads first, CPU); full = 326 MB GPU model. */
+  kokoroQuality: 'small' | 'full';
+  pauses: PauseStyle;
   kokoroTeacherVoice: string;
   speechServer: SpeechServerConfig;
   voiceURI: string;
@@ -58,6 +63,8 @@ export const DEFAULT_SETTINGS: Settings = {
   rate: 0.95,
   voiceEngine: 'browser',
   kokoroVoice: 'af_heart',
+  kokoroQuality: 'small',
+  pauses: 'natural',
   kokoroTeacherVoice: 'am_michael',
   speechServer: { preset: 'kokoro-fastapi', baseUrl: 'http://localhost:8880/v1', model: 'kokoro', voice: 'af_heart', teacherVoice: 'am_michael', apiKey: '' },
   voiceURI: '',

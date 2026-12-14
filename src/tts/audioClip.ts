@@ -1,5 +1,5 @@
 import { segmentWords } from '../text/segment';
-import { estimateWordMs, pauseMs, type SpeakRequest, type SpeakResult, type SpeechEngine, type VoiceStatus } from './engine';
+import { estimateWordMs, keptSilence, pauseMs, type SpeakRequest, type SpeakResult, type SpeechEngine, type VoiceStatus } from './engine';
 import { WebSpeechEngine } from './webSpeech';
 
 let sharedCtx: AudioContext | null = null;
@@ -12,21 +12,19 @@ export function audioContext(): AudioContext {
 export function voicedRange(buf: AudioBuffer, threshold = 0.015): [number, number] {
   const data = buf.getChannelData(0);
   const win = Math.max(1, Math.round(buf.sampleRate * 0.01));
-  let start = 0;
-  let end = data.length;
-  for (let i = 0; i < data.length; i += win) {
-    if (Math.abs(data[i]) > threshold || Math.abs(data[Math.min(data.length - 1, i + (win >> 1))]) > threshold) {
-      start = i;
-      break;
-    }
-  }
-  for (let i = data.length - 1; i > start; i -= win) {
-    if (Math.abs(data[i]) > threshold || Math.abs(data[Math.max(0, i - (win >> 1))]) > threshold) {
-      end = i;
-      break;
-    }
-  }
-  return [start / buf.sampleRate, end / buf.sampleRate];
+  // Peak level of each 10 ms window; speech starts/ends at the first/last window above the threshold.
+  const loud = (w: number) => {
+    let peak = 0;
+    for (let i = w * win, end = Math.min(data.length, (w + 1) * win); i < end; i++) peak = Math.max(peak, Math.abs(data[i]));
+    return peak > threshold;
+  };
+  const windows = Math.ceil(data.length / win);
+  let first = 0;
+  while (first < windows && !loud(first)) first++;
+  if (first === windows) return [0, buf.duration];
+  let last = windows - 1;
+  while (last > first && !loud(last)) last--;
+  return [(first * win) / buf.sampleRate, Math.min(buf.duration, ((last + 1) * win) / buf.sampleRate)];
 }
 
 /**
@@ -149,17 +147,21 @@ export abstract class AudioClipEngine implements SpeechEngine {
         return this.browser.speak({ ...r, text: rest, onWord: (c) => r.onWord?.(off + c) });
       }
       if (this.token !== token) return 'cancelled';
-      const res = await this.play(buf, r.text.slice(chunks[i].start, chunks[i].end), r.lang, (c) => r.onWord?.(chunks[i].start + c), token);
+      const res = await this.play(buf, r.text.slice(chunks[i].start, chunks[i].end), r.lang, (c) => r.onWord?.(chunks[i].start + c), token, keptSilence(r.pauses));
       if (res === 'cancelled' || this.token !== token) return 'cancelled';
     }
     return 'done';
   }
 
-  private async play(buf: AudioBuffer, text: string, lang: string | undefined, onWord: (c: number) => void, token: object): Promise<SpeakResult> {
+  private async play(buf: AudioBuffer, text: string, lang: string | undefined, onWord: (c: number) => void, token: object, keep?: number): Promise<SpeakResult> {
     const ctx = audioContext();
     if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
     if (this.token !== token) return 'cancelled';
-    const schedule = wordSchedule(text, lang, voicedRange(buf));
+    const voiced = voicedRange(buf);
+    // Shorter pauses: skip the silence the model puts before and after the speech.
+    const offset = keep === undefined ? 0 : Math.max(0, voiced[0] - keep);
+    const stop = keep === undefined ? buf.duration : Math.min(buf.duration, voiced[1] + keep);
+    const schedule = wordSchedule(text, lang, voiced).map((w) => ({ ...w, at: w.at - offset }));
     return new Promise<SpeakResult>((resolve) => {
       const src = ctx.createBufferSource();
       src.buffer = buf;
@@ -180,7 +182,7 @@ export abstract class AudioClipEngine implements SpeechEngine {
         this.current = null;
         resolve('done');
       };
-      src.start();
+      src.start(0, offset, Math.max(0.01, stop - offset));
       tick();
     });
   }

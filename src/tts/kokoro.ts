@@ -28,12 +28,21 @@ const pending = new Map<number, { resolve: (b: AudioBuffer) => void; reject: (e:
 const statusListeners = new Set<(s: VoiceStatus) => void>();
 let lastStatus: VoiceStatus | null = null;
 let nextId = 1;
+export type KokoroQuality = 'small' | 'full';
+let quality: KokoroQuality = 'small';
+
+/** small = 86 MB model on the CPU (default, downloads first); full = 326 MB model on the GPU. */
+export function setKokoroQuality(q: KokoroQuality) {
+  if (q === quality) return;
+  quality = q;
+  worker?.postMessage({ type: 'config', quality: q });
+}
 
 function getWorker(): Worker {
   if (!worker) {
     worker = new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
     // Model files hosted with the app (scripts/fetch-models.mjs puts them in public/models/).
-    worker.postMessage({ type: 'config', localBase: new URL('models/', document.baseURI).href });
+    worker.postMessage({ type: 'config', localBase: new URL('models/', document.baseURI).href, quality });
     worker.onmessage = (e: MessageEvent<Out>) => {
       const m = e.data;
       if (m.type === 'status') {
@@ -68,7 +77,8 @@ export function onKokoroStatus(fn: (s: VoiceStatus) => void) {
 }
 
 /** Start downloading the model early (e.g. when the user picks this voice). */
-export function preloadKokoro() {
+export function preloadKokoro(q: KokoroQuality = quality) {
+  setKokoroQuality(q);
   getWorker().postMessage({ type: 'load' });
 }
 
@@ -80,6 +90,11 @@ export function preloadKokoro() {
 export class KokoroEngine extends AudioClipEngine {
   readonly name = 'kokoro';
   protected languages = ['en'];
+
+  constructor(q: KokoroQuality = 'small') {
+    super();
+    setKokoroQuality(q);
+  }
 
   protected synth(text: string, voice: string | undefined, rate: number): Promise<AudioBuffer> {
     const id = nextId++;

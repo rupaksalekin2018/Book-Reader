@@ -27,13 +27,14 @@ jobs:
       - run: npm ci
       - run: npm test
 
-      # Kokoro-82M CPU model + voices from Hugging Face (~93 MB), cached between runs.
-      # The 326 MB GPU model can't go in git (100 MB file limit); GPU readers fetch it from Hugging Face.
+      # Kokoro-82M small model (86 MB, what readers download first), its 92 MB fallback and the voices,
+      # cached between runs. The 326 MB GPU model can't go in git (100 MB file limit); readers who pick
+      # "Full quality" fetch it from Hugging Face.
       - uses: actions/cache@v4
         with:
           path: public/models
-          key: kokoro-cpu-${{ hashFiles('scripts/fetch-models.mjs') }}
-      - run: npm run models -- --cpu
+          key: kokoro-small-${{ hashFiles('scripts/fetch-models.mjs') }}
+      - run: npm run models
 
       - run: npm run build
       - run: |

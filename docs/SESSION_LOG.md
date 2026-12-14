@@ -61,6 +61,31 @@ A running record of work sessions on Read With Me: what was asked, what was buil
 
 ---
 
+### 5. Smallest Kokoro model first, and zero pause
+
+**Request:** make sure the ~85 MB (smallest) Kokoro model is downloaded first; add a zero-pause option.
+
+**Smallest model first:**
+- The default is now `model_q8f16.onnx` (86 MB, the smallest Kokoro file) on every computer, running on the CPU (WASM).
+- Before this, CPUs downloaded the 92 MB file and GPUs the 326 MB one.
+- transformers.js has no name for this variant, so the worker loads it by file name (`model_file_name`). If it can't run, the app falls back to the 92 MB `model_quantized.onnx`.
+- New setting, Model size: *Small (86 MB)* by default, or *Full quality (326 MB, GPU)*.
+- `npm run models` downloads the 86 MB file first, then the 92 MB fallback; `--full` adds the GPU model. The deploy publishes both small files.
+
+**Zero pause:**
+- New setting, Pauses between sentences: *Natural* / *Short* / *Zero* (keyboard `P`).
+- *Zero* removes the paragraph gap (250 ms) and the thinking pauses around explanations.
+- It also trims the silence Kokoro puts around each clip, keeping 0.05 s at each end. Measured on real output: about 0.3 s before and 0.45 s after each clip.
+- The silence detector now checks every sample.
+- *Short* keeps 0.15 s at each end and uses 40 % punctuation pauses.
+
+**Verification:**
+- 45 unit tests. New ones: silence detection, trim amounts, and player timing (natural over 800 ms vs zero under 300 ms on the same paragraphs).
+- 14 end-to-end checks. The real-Kokoro check now asserts that the only model file downloaded is `model_q8f16.onnx` and that zero pause skips the leading silence.
+- Browser run: the 86 MB model played real speech with Hugging Face and jsDelivr blocked. With zero pause, a 1.63 s clip played only its 0.75 s of speech.
+
+---
+
 ## 2026-11-09
 
 **Branch:** `claude/keen-brahmagupta-1zm667`. This is the only branch and the GitHub default.

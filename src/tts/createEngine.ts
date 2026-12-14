@@ -7,7 +7,7 @@ import { WebSpeechEngine } from './webSpeech';
 
 export function createEngine(s: Settings, onFallback?: (e: Error) => void): SpeechEngine {
   let e: SpeechEngine;
-  if (s.voiceEngine === 'kokoro') e = new KokoroEngine();
+  if (s.voiceEngine === 'kokoro') e = new KokoroEngine(s.kokoroQuality);
   else if (s.voiceEngine === 'server' && s.speechServer.baseUrl.trim()) e = new OpenAISpeechEngine(s.speechServer.baseUrl.trim(), s.speechServer.model.trim() || 'tts-1', s.speechServer.apiKey.trim() || undefined);
   else e = new WebSpeechEngine();
   if (e instanceof AudioClipEngine) e.onFallback = onFallback;
@@ -16,7 +16,7 @@ export function createEngine(s: Settings, onFallback?: (e: Error) => void): Spee
 
 /** Changes to these settings need a new engine. */
 export function engineKey(s: Settings): string {
-  return JSON.stringify([s.voiceEngine, s.speechServer.baseUrl, s.speechServer.model, s.speechServer.apiKey]);
+  return JSON.stringify([s.voiceEngine, s.kokoroQuality, s.speechServer.baseUrl, s.speechServer.model, s.speechServer.apiKey]);
 }
 
 /** Voice ids for reading and for the teacher's explanations, for the chosen engine. */

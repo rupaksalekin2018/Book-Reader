@@ -94,6 +94,7 @@ Settings → AI teacher → Local or OpenAI-compatible → Ollama.
 | `↑` `↓` | Faster / slower |
 | `+` `-` | Bigger / smaller text |
 | `N` | Concept board (what we learned) |
+| `P` | Pauses: natural → short → zero |
 
 The **🖍️ Mark only** button in the control bar switches between the teacher who stops to explain and *Read & mark* (continuous reading with colored highlighter, underlines and silent notes).
 
@@ -126,11 +127,14 @@ Notes are cached per paragraph, model and settings, and the next paragraphs are 
 Open **⚙️ Settings → Voice**, or tap **🎙️** in the control bar to switch between the natural voice and your device voice.
 
 - **🎙️ Natural voice (Kokoro):** the Kokoro-82M model (Apache-2.0) runs in a background Web Worker through [kokoro-js](https://www.npmjs.com/package/kokoro-js).
-  - First use downloads about 90 MB, or about 300 MB on a GPU. The browser caches it.
-  - Uses WebGPU when available (Chrome or Edge); otherwise all CPU cores via WASM.
+  - **Smallest model first:** the first use downloads only the 86 MB `model_q8f16.onnx`, on every computer. It runs on all CPU cores via WASM. If that file can't run, the app falls back to the 92 MB 8-bit model. The browser caches it.
+  - **Optional full quality:** Settings → Voice → Model size → *Full quality* switches to the 326 MB model on the GPU (WebGPU in Chrome or Edge).
   - 13 hand-picked US and UK voices. Pick a different teacher voice for explanations (default: *Heart* reads, *Michael* explains).
   - Speech is generated phrase by phrase, and the next phrase and sentence are prepared while the current one plays.
   - English only. Books in other languages automatically use the device voice.
+- **Pauses between sentences:** *Natural*, *Short* or *Zero pause* (keyboard: `P`).
+  - *Zero pause* removes the gap between paragraphs and the thinking pause around explanations, and natural voices skip the silence Kokoro adds at the start and end of every clip (about 0.3 s before and 0.45 s after).
+  - Device voices always leave a tiny gap between sentences.
 - **🔈 Device voice:** instant, offline, any language. Edge's "Natural" voices are very good.
 - **🖥️ Speech server:** anything that speaks OpenAI's `POST /v1/audio/speech`.
   - **Kokoro-FastAPI** on your own computer. Fast native speed, GPU optional, more languages:
@@ -158,9 +162,7 @@ There are three ways to use it.
 
 1. Start the app locally with `npm run dev`, or open the hosted site.
 2. In the reader, tap **🎙️**, or go to **Settings → Voice → Natural voice (Kokoro)**.
-3. The first time, the app downloads the model from Hugging Face:
-   - about 90 MB on CPU
-   - about 300 MB with a GPU (WebGPU in Chrome or Edge)
+3. The first time, the app downloads the smallest model, 86 MB, from the site (or Hugging Face). *Full quality* in Settings downloads the 326 MB model instead (GPU only).
 4. The browser caches it, so later sessions start quickly and work offline.
 
 If the download fails, check that your network allows `huggingface.co` and its CDN (`*.hf.co`), plus `cdn.jsdelivr.net` (speech runtime files).
@@ -197,7 +199,7 @@ One command downloads Kokoro into `public/models/`:
 npm run models
 ```
 
-It fetches the CPU model (`onnx/model_quantized.onnx`, 92 MB), the GPU model (`onnx/model.onnx`, 326 MB), and the tokenizer and config files, pinned to a fixed Hugging Face revision. It also copies the 13 voices. Use `npm run models -- --cpu` to skip the GPU model.
+It fetches, smallest first, the default model (`onnx/model_q8f16.onnx`, 86 MB), its fallback (`onnx/model_quantized.onnx`, 92 MB), and the tokenizer and config files, pinned to a fixed Hugging Face revision. It also copies the 13 voices. Add `-- --full` to also fetch the full-quality GPU model (`onnx/model.onnx`, 326 MB).
 
 After that, `npm run dev` and `npm run build` serve the model from the app's own site, so readers never contact Hugging Face or jsDelivr:
 - The voice worker checks for `models/onnx-community/Kokoro-82M-v1.0-ONNX/` next to the app and uses it when present, falling back to Hugging Face for anything missing.
@@ -242,11 +244,11 @@ huggingface-cli download onnx-community/Kokoro-82M-v1.0-ONNX --local-dir ./publi
 
 `.github/workflows/deploy-pages.yml` deploys on every push to `claude/keen-brahmagupta-1zm667` (the default branch) or `main`. You can also run it from **Actions → Deploy to GitHub Pages → Run workflow**. It:
 1. runs the tests;
-2. downloads the Kokoro CPU model and voices (cached between runs);
+2. downloads the 86 MB Kokoro model, its 92 MB fallback and the voices (cached between runs);
 3. builds the app;
 4. pushes the built site to the `gh-pages` branch as a single fresh commit.
 
-GitHub Pages serves that branch. The 326 MB GPU model is left out because git can't store files over 100 MB; readers with a GPU fetch it from Hugging Face instead.
+GitHub Pages serves that branch. The 326 MB full-quality model is left out because git can't store files over 100 MB; readers who pick *Full quality* fetch it from Hugging Face instead.
 
 GitHub Pages can't send custom headers, so `public/coi-sw.js` (a tiny service worker) adds the cross-origin isolation headers in the browser. That lets the natural voice use every CPU core. The page reloads once on the first visit while it installs.
 

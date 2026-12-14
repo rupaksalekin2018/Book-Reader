@@ -28,7 +28,7 @@ export class TimedEngine implements SpeechEngine {
         const next = words[i + 1];
         const between = next ? req.text.slice(w.end, next.start) : '';
         i++;
-        this.timer = setTimeout(step, (estimateWordMs(w.text) + pauseMs(between)) / Math.max(0.25, req.rate));
+        this.timer = setTimeout(step, (estimateWordMs(w.text) + pauseMs(between, req.pauses)) / Math.max(0.25, req.rate));
       };
       step();
     });

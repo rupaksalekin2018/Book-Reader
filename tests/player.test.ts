@@ -10,8 +10,10 @@ import type { SpeakRequest, SpeechEngine } from '../src/tts/engine';
 class MockEngine implements SpeechEngine {
   readonly name = 'mock';
   said: string[] = [];
+  requests: SpeakRequest[] = [];
   async speak(req: SpeakRequest) {
     this.said.push(req.text);
+    this.requests.push(req);
     for (const w of segmentWords(req.text)) req.onWord?.(w.start);
     await new Promise((r) => setTimeout(r, 1));
     return 'done' as const;
@@ -32,7 +34,7 @@ const doc: BookDoc = {
   ],
 };
 
-function setup(onBlockEnd?: () => boolean) {
+function setup(onBlockEnd?: () => boolean, extra: Partial<{ pauses: 'natural' | 'short' | 'zero'; pauseMs: number }> = {}) {
   const blocks = flatten(doc);
   const engine = new MockEngine();
   const annotator = new Annotator('b1', 'Test', blocks, { provider: { kind: 'dictionary' }, mode: 'language', density: 'normal', explainLang: 'English' });
@@ -41,7 +43,7 @@ function setup(onBlockEnd?: () => boolean) {
     engine,
     blocks,
     annotator,
-    settings: () => ({ rate: 1, explainAloud: true, pauseMs: 0 }),
+    settings: () => ({ rate: 1, explainAloud: true, pauseMs: 0, ...extra }),
     onState: (s) => states.push(s),
     onBlockEnd,
   });
@@ -78,5 +80,21 @@ describe('LessonPlayer', () => {
     player.seek(0, text.indexOf('lumber'), true);
     await vi.waitFor(() => expect(finished(states)).toBe(true));
     expect(engine.said[0]).toBe('lumber was far away.');
+  });
+
+  it('zero pause skips the thinking pause and the gap between paragraphs', async () => {
+    const time = async (pauses: 'natural' | 'zero') => {
+      const { player, engine, states } = setup(undefined, { pauses, pauseMs: 400 });
+      const t0 = Date.now();
+      player.play();
+      await vi.waitFor(() => expect(finished(states)).toBe(true), { timeout: 5000 });
+      return { ms: Date.now() - t0, engine };
+    };
+    const natural = await time('natural');
+    const zero = await time('zero');
+    // natural: 400 ms before + 240 ms after the explanation + 250 ms between paragraphs
+    expect(natural.ms).toBeGreaterThan(800);
+    expect(zero.ms).toBeLessThan(300);
+    expect(zero.engine.requests.every((r) => r.pauses === 'zero')).toBe(true);
   });
 });

@@ -272,14 +272,16 @@ try {
 
   if (process.env.E2E_KOKORO) {
     // Downloads the ~90 MB Kokoro model from huggingface.co, so it's opt-in: E2E_KOKORO=1 npm run e2e
-    await check('natural Kokoro voice plays real audio and drives the highlight', async () => {
+    await check('natural Kokoro voice: smallest model first, zero pause, real audio drives the highlight', async () => {
       const k = await browser.newContext({ viewport: { width: 1360, height: 900 } });
       await k.addInitScript(() => {
-        localStorage.setItem('read-with-me-settings', JSON.stringify({ state: { voiceEngine: 'kokoro', pauseMs: 100 }, version: 1 }));
+        localStorage.setItem('read-with-me-settings', JSON.stringify({ state: { voiceEngine: 'kokoro', pauseMs: 100, pauses: 'zero' }, version: 1 }));
         window.__clips = [];
+        window.__offsets = [];
         const start = AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start = function (...a) {
           window.__clips.push(this.buffer?.duration ?? 0);
+          window.__offsets.push(a[1] ?? 0);
           return start.apply(this, a);
         };
       });
@@ -292,6 +294,8 @@ try {
           return route.abort();
         });
       }
+      const models = [];
+      k.on('request', (r) => /\.onnx(\?|$)/.test(r.url()) && r.method() === 'GET' && models.push(r.url().split('/').pop()));
       const p = await k.newPage();
       await p.goto(BASE);
       assert(await p.evaluate(() => crossOriginIsolated), 'page is not cross-origin isolated');
@@ -301,6 +305,9 @@ try {
       const clips = await p.evaluate(() => window.__clips);
       assert(clips.every((d) => d > 0.5), `suspicious clip lengths ${clips}`);
       assert(outside.length === 0, `requested outside hosts: ${outside.join(', ')}`);
+      assert(models.length === 1 && models[0].startsWith('model_q8f16.onnx'), `expected only the 86 MB model, got ${models.join(', ')}`);
+      const offsets = await p.evaluate(() => window.__offsets);
+      assert(offsets.some((o) => o > 0.1), `zero pause did not skip the leading silence (${offsets})`);
       if (selfHosted) console.log('  (model, voices and runtime all served by this site)');
       const seen = await activeWords(p, 4000);
       assert(seen.size >= 3, 'highlight did not follow the Kokoro audio');
